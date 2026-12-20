@@ -13,6 +13,30 @@
 
 // ---------------------------------
 
+// Optional pre-transpilation index. Keep table references distinct from
+// threaded calls (the latter point two bytes before the parameter field).
+static FILE *indexFile;
+
+static void IndexCode(int ov, int start, int end)
+{
+    if (!indexFile) return;
+    const char *unit = ov < 0 ? "base" : overlays[ov].name;
+    for (int i = 0; i < nwords; i++) {
+        WORD *w = &dictionary[i];
+        if (w->ovidx == ov)
+            fprintf(indexFile, "%s\tW\t%x\t%x\t%s\n", unit, w->wordp,
+                    w->codep, GetWordName(w));
+    }
+    for (int i = start; i + 1 < end; i++) {
+        int raw = mem[i] | (mem[i+1] << 8);
+        if (pline[i].word)
+            fprintf(indexFile, "%s\t%c\t%x\t%x\n", unit,
+                    raw + 2 == pline[i].word ? 'C' : 'R', i, pline[i].word);
+        if (pline[i].isasm && mem[i] == 0xcd)
+            fprintf(indexFile, "%s\tI\t%x\t%x\n", unit, i, mem[i+1]);
+    }
+}
+
 void LoadOverlayDict(int ovidx)
 {
     OVLHeader head;
@@ -51,6 +75,7 @@ void ParseOverlay(int ovidx)
     SortDictionary();
     sprintf(filename, OUTDIR"/overlays/%s", overlays[ovidx].name);
     StackAnalysis(ovidx);
+    IndexCode(ovidx, minaddr, maxaddr);
     Transpile(filename, &head, ovidx, minaddr, maxaddr, WRITE_DICT | WRITE_HEADER | WRITE_EXTERN | WRITE_VARIABLES);
 }
 
@@ -98,6 +123,7 @@ void DisasStarflt()
     ParseForthFunctions(ovidx, minaddr, maxaddr);
     SortDictionary();
     StackAnalysis(ovidx);
+    IndexCode(ovidx, minaddr, maxaddr);
     Transpile(OUTDIR"/starflt", NULL, ovidx, minaddr, maxaddr, WRITE_DICT | WRITE_VARIABLES);
 
 #ifdef STARFLT1
@@ -163,6 +189,11 @@ int main()
     FILE *fpc;
     FILE *fph;
 
+    const char *path = getenv("SF_CODE_INDEX");
+    if (path && !(indexFile = fopen(path, "w"))) {
+        perror(path);
+        return 1;
+    }
     InitCPU();
     InitExtract();
 
@@ -208,6 +239,7 @@ int main()
         fflush(stdout);
         fflush(stderr);
     }
+    if (indexFile && (ferror(indexFile) || fclose(indexFile))) return 1;
     WriteAllDictionary(OUTDIR"/data/dictionary.h");
     DictionaryConsistencyCheck();
     //WriteCallGraph();

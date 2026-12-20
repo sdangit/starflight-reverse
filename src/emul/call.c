@@ -6,9 +6,11 @@
 #include<sys/time.h>
 
 #include"call.h"
+#include "disk_trace.h"
 #include"../cpu/cpu.h"
 #include"fract.h"
 #include"graphics.h"
+#include "speaker.h"
 #include"callstack.h"
 #include"findword.h"
 #include"../disasOV/global.h"
@@ -162,37 +164,30 @@ void HandleInterrupt()
     {
         ax = 0x2;
     } else
-    if ((interrupt == 0x21) && ((ax>>8) == 0x22))
+    if (interrupt == 0x21 && ((ax >> 8) == 0x22 || (ax >> 8) == 0x21))
     {
-        // random write
-        int size = Read16(dx+0x0E);
-        int block = Read16(dx+0x21) + (mem[dx+0x23]<<16);
-
-        printf("Write %c block=%i size=%i\n", Read8(dx+5), block, size);
-        char *star = Read8(dx+5)=='A'?STARA:STARB;
-        if (((size+1)*block) > sizeof(STARB))
+        unsigned size = Read16(dx + 0x0e);
+        unsigned block = Read16(dx + 0x21) | (Read8(dx + 0x23) << 16);
+        unsigned disk = Read8(dx + 5);
+        unsigned char *image = disk == 'A' ? STARA : STARB;
+        unsigned limit = disk == 'A' ? sizeof STARA : sizeof STARB;
+        unsigned address = (unsigned)disktransferaddress_segment * 16 + disktransferaddress_offset;
+        if ((disk != 'A' && disk != 'B') || !size || block > (limit - size) / size ||
+            disktransferaddress_segment < 0 || address > sizeof m - size)
         {
-          printf("write above limit\n");
-          exit(1);
+            fprintf(stderr, "Invalid DOS transfer disk=%02x block=%u size=%u DTA=%x\n",
+                    disk, block, size, address);
+            exit(1);
         }
-        memcpy(&star[block*size], &m[(disktransferaddress_segment<<4)+disktransferaddress_offset], size);
-        ax = 0x0;
-    } else
-    if ((interrupt == 0x21) && ((ax>>8) == 0x21))
-    {
-        // random read
-        //record size
-
-        int size = Read16(dx+0x0E);
-        int block = Read16(dx+0x21) + (mem[dx+0x23]<<16);
-        char *star = Read8(dx+5)=='A'?STARA:STARB;
-        if (((size+1)*block) > sizeof(STARB))
+        unsigned offset = block * size;
+        if ((ax >> 8) == 0x22)
         {
-          printf("read above limit\n");
-          exit(1);
+            TraceDiskWrite(disk == 'A' ? "STARA.COM" : "STARB.COM", offset, size,
+                           image + offset, m + address);
+            memcpy(image + offset, m + address, size);
         }
-        memcpy(&m[(disktransferaddress_segment<<4)+disktransferaddress_offset], &star[block*size], size);
-        ax = 0x0;
+        else memcpy(m + address, image + offset, size);
+        ax = 0;
     } else
     if ((interrupt == 0x21) && ((ax>>8) == 0x11)) // find first file
     {
@@ -424,6 +419,7 @@ void Find() // "(FIND)"
 
 enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 {
+    static int windowReady, left, right, bottom, top;
     unsigned short i;
     enum RETURNCODE ret;
 
@@ -1710,15 +1706,13 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         {
             struct timeval tv;
             gettimeofday(&tv, NULL);
-            int time_in_mill = ((tv.tv_sec) * 1000 + (tv.tv_usec) / 1000 )*10;
-            Write16(0x18A, time_in_mill); // TIME low
-            Write16(0x188, (time_in_mill >> 16));   // TIME high
-            /*
-            static int ntime = 0;
-            Write16(0x18A, ntime); // TIME low
-            Write16(0x188, (ntime >> 16));   // TIME high
-            ntime++;
-            */
+            // MS and the music overlay both use milliseconds.
+            unsigned int time_in_mill = tv.tv_sec * 1000ULL + tv.tv_usec / 1000;
+#ifndef SDL
+            time_in_mill *= 10; // Preserve accelerated timing for extraction tools.
+#endif
+            Write16(0x18A, time_in_mill);
+            Write16(0x188, time_in_mill >> 16);
             Write16(0x193, 0x0);
             Push(0x188);
         }
@@ -1726,9 +1720,9 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 // ---------------------------------------------
         // --- sound stuff ---
 
-        case 0x2638: break; // BEEPON_2
-        case 0x2653: break; // "BEEPOFF"
-        case 0x2618: Pop(); break; // "TONE"
+        case 0x2638: SpeakerEnable(1); break; // BEEPON_2
+        case 0x2653: SpeakerEnable(0); break; // "BEEPOFF"
+        case 0x2618: SpeakerTone(Pop()); break; // "TONE"
 
         // --- graphics ---
         case 0x97cc: // COLORMAP. Determine color from given value. For example from landscape height
@@ -1854,54 +1848,53 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             int color = Read16(0x55F2); // COLOR
             int bltseg = Read16(0x58aa); // BLTSEG
             int bltoffs = Read16(0x589d);  // ABLT
-            int x0 = Read16(0x586E);
-            int y0 = Read16(0x5863);
-            int w = Read16(0x5887);
-            int h = Read16(0x5892);
-            //printf("blt xblt=%i yblt=%i lblt=%i wblt=%i color=%i 0x%04x:0x%04x\n", x0, y0, w, h, color, bltseg, bltoffs);
-            GraphicsBLT(x0, y0, w, h, (char*)&m[(bltseg<<4) + bltoffs], color);
+            int x0 = (short)Read16(0x586E);
+            int y0 = (short)Read16(0x5863);
+            int height = Read16(0x5887); // LBLT
+            int width = Read16(0x5892);  // WBLT
+            size_t offset = (bltseg << 4) + bltoffs;
+            size_t bytes = ((size_t)height * width + 15) / 16 * 2;
+            if (offset <= sizeof(m) && bytes <= sizeof(m) - offset)
+                GraphicsBLT(x0, y0, height, width, m + offset, color, Read16(0x587C));
             }
-            //exit(1);
         break;
 
-        case 0x8891: // SCANPOLY TODO
-            //fprintf(stderr, "SCANPOLY TODO\n");
-            {
-                int VIN = Read16(0x569B);
-                int nIN = Read16(0x5686);
-                //printf("scanpoly 0x%04x %i\n", VIN, nIN);
-                for(int i=0; i<nIN; i++)
-                {
-                    //printf("%i %i\n", Read16(VIN + i*4 + 0), Read16(VIN + i*4 + 2));
-                }
-                /*
-                for(int i=44; i<114; i++)
-                for(int j=192; j<199; j++)
-                {
-                    GraphicsPixel(i, j, 0xF);
-                }
-                */
-            }
-            GraphicsUpdate();
-            //exit(1);
-        break;
-
-        case 0x9055: // LFILLPOLY TODO
+        case 0x8891: // SCANPOLY
         {
-            printf("LFILLPOLY\n");
-            int color = Read16(0x55F2); // COLOR
+            // POLY-WINDOW-BOUND supplies four (y,x) corners in VIN.
+            int vin = Read16(0x569B);
+            windowReady = Read16(0x5686) == 4;
+            for (int i = 0; windowReady && i < 4; i++)
+            {
+                int y = (short)Read16(vin + 4*i);
+                int x = (short)Read16(vin + 4*i + 2);
+                int next = vin + 4*((i + 1) % 4);
+                if (y != (short)Read16(next) && x != (short)Read16(next + 2))
+                    windowReady = 0; // Nonrectangular polygons still need scan conversion.
+                if (!i || x < left) left = x;
+                if (!i || x > right) right = x;
+                if (!i || y < bottom) bottom = y;
+                if (!i || y > top) top = y;
+            }
         }
         break;
 
-        case 0x906b: // 'LCOPYBLK' TODO
-            Pop();
-            Pop();
-            Pop();
-            Pop();
-            Pop();
-            Pop();
-            //printf("LCOPYBLK %i %i %i %i %i %i\n", Pop(), Pop(), Pop(), Pop(), Pop(), Pop());
-            //exit(1);
+        case 0x9055: // LFILLPOLY
+            if (windowReady)
+                GraphicsFillRect(left, bottom, right, top, Read16(0x55F2));
+            windowReady = 0;
+        break;
+
+        case 0x906b: // LCOPYBLK
+        {
+            int dstY = (short)Pop();
+            int dstX = (short)Pop();
+            int y2 = (short)Pop();
+            int x2 = (short)Pop();
+            int y1 = (short)Pop();
+            int x1 = (short)Pop();
+            GraphicsCopyBlock(x1, y1, x2, y2, dstX, dstY);
+        }
         break;
 
         case 0x6C86: // "C>EGA" // TODO???
@@ -1989,7 +1982,7 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             int y1 = Pop();
             int x1 = Pop();
             //printf("lline %i %i %i %i\n", x1, y1, x2, y2);
-            GraphicsLine(x1, y1, x2, y2, Read16(0x55F2), Read16(0x587C));
+            GraphicsLine((short)x1, (short)y1, (short)x2, (short)y2, Read16(0x55F2), Read16(0x587C));
         }
         break;
 
@@ -2135,8 +2128,7 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         case 0xec7d: // "|EGA" in PORTMENU-OV
         {
             cx = Pop();
-            //printf("|EGA %i\n", cx);
-            //exit(1);
+            GraphicsPortRegion((short)Read16(0xebfc) + 3, cx & 1);
         }
         break;
 
@@ -2475,6 +2467,10 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             unsigned short ds = Pop();
             unsigned short ax = Pop();
             Write8Long(ds, bx, ax&0xFF);
+            // SONG writes the music enable byte after setting up MUSSEG.
+            if (bx == 2 && ds == Read16(0x5071) && ds != 0 &&
+                (ds << 4) + MUSIC_SIZE <= sizeof(m))
+                SpeakerMusic((ax & 0xff) ? m + (ds << 4) : NULL);
             //printf("Write8Long to 0x%x:0x%x = %02x\n", ds, bx, ax&0xFF);
         }
         break;

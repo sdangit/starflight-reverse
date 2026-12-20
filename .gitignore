@@ -7,10 +7,10 @@
 *.so
 *.so.*
 *.stackdump
-starflt1-in/*.COM
-starflt2-in/*.COM
-starflt2-in/*.OVL
-starflt2-in/*.VGA
+/starflt1-in/*
+!/starflt1-in/put_starflight_1_files_here
+/starflt2-in/*
+!/starflt2-in/put_starflight_2_files_here
 disasOV1
 disasOV2
 emulate
@@ -22,3 +22,8 @@ extractinstance2
 extractplanets1
 extractplanetsdata1
 extractvessels1
+
+/build/
+/dist/
+
+.DS_Store

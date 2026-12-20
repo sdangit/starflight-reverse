@@ -6,6 +6,7 @@
 #include"call.h"
 #include"findword.h"
 #include"graphics.h"
+#include "speaker.h"
 #include"../patch/patch.h"
 
 void Continue()
@@ -24,6 +25,9 @@ int main()
     InitCPU();
     InitEmulator();
     GraphicsInit();
+#ifdef SDL
+    SpeakerInit();
+#endif
 
 #ifndef SDL
     //setvbuf(stdout, NULL, _IONBF, 0);

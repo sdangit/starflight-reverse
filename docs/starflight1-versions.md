@@ -1,0 +1,128 @@
+# Starflight 1 source comparison
+
+See the [starting image and resume audit](start-and-resume.md) for player
+records, startup resets and values restored from the stacks.
+
+Keep the working set directly in `starflt1-in/`. The subdirectories
+preserve the supplied distributions, including nested game sets and support
+files. Finder metadata (`.DS_Store`) was excluded. Collection names identify
+the supplied sources. They do not establish release dates.
+Git ignores everything under `starflt1-in/` except the tracked placeholder.
+
+| Source | Path under `starflt1-in/` | Files copied | STARFLT.COM bytes | Disk layout |
+| --- | --- | ---: | ---: | --- |
+| Working set (unknown provenance) | `.` | Already present | 54,183 | Repository |
+| TDC untagged | `tdc/` | 17 | 54,198 | TDC |
+| TDC [a1] | `tdc-a1/` | 3 | 54,332 | TDC |
+| TDC [a2] | `tdc-a2/` | 12 | 54,198 | TDC |
+| eXoDOS | `exodos/` | 29 | 54,183 | Repository |
+| GOG | `gog/` | 17 | 54,183 | Repository |
+
+Six sources contain nine complete sets and four distinct combinations of
+the three game files. All executables contain the FORTHOUGHT 2.52 banner. All sets
+have a 256,000-byte STARA.COM and a 362,496-byte STARB.COM. Neither the
+banner nor the disk sizes uniquely identify a build.
+
+Run `shasum -a 256 -c docs/starflight1.sha256` from the repository root to
+verify the [original fingerprints](starflight1.sha256) of the 27 game
+files and the extra STARB.CO_. These hashes identify the copies examined
+here. They do not establish an official or unmodified release.
+
+## Embedded copies in eXoDOS and GOG
+
+All five sets below match the working set byte for byte across STARFLT.COM,
+STARA.COM and STARB.COM, including SAVE and INSTANCE. The matching hashes
+cannot establish where the original working set came from.
+
+| Directory under `starflt1-in/` | Role indicated by the supplied launch scripts |
+| --- | --- |
+| `exodos/` | Active game in `exo_starfly` |
+| `exodos/state/` | New game template copied into the active directory by `run.bat` |
+| `exodos/BACKUP/` | Backup and restore slot used by `run.bat` |
+| `gog/STARFLT/PLAY/` | Active game launched by `bxlaunch.bat` from `C Starflight 1.harddisk` |
+| `gog/STARFLT/START/` | Reset template copied into PLAY by `RESET.BAT` |
+
+The eXoDOS launcher warns that playing changes the game files. Its bundled
+`sfwheel.zip` contains only `SF.COM` and `SF.DOC`. Keep each directory intact
+when comparing future downloads, since the active and backup copies can diverge.
+
+## Disk regions
+
+Offsets are zero-based decimal bytes within each file, inclusive at both ends.
+
+| File | Entry | Working set (unknown provenance) | All three TDC sets |
+| --- | --- | ---: | ---: |
+| STARA.COM | SAVE | 62,464–186,463 | 58,368–182,271 |
+| STARB.COM | INSTANCE | 4,096–154,623 | 3,072–153,599 |
+| STARB.COM | STP-OV | 361,008–362,447 | 360,160–361,599 |
+
+The [directory description](../README.md#directory-in-staracom-and-starbcom)
+covers the working set. The [extractor](../src/disasOV/extract.c#L111)
+reads 48 records per 1,024-byte block in STARA.COM. Each 21-byte record
+has a 12-byte name and little-endian start and end paragraph numbers at
+offsets 13 and 15. Multiply the start by 16 and use `(end + 1) * 16` as the
+exclusive upper bound. Subtract 256,000 for STARB.COM offsets. Scan four
+directory blocks for the working set and three for TDC. A fourth TDC block
+would interpret payload bytes as directory records.
+
+Compare named payloads after resolving each set's layout. Of 105 shared
+entries, 39 match exactly between the working set and untagged TDC and 66
+differ. Only the working set has separate CGA, EGA and FONTS entries.
+The working set reproduces the repository's disassembly when the generator
+uses the same formatting order. The TDC sets have not been validated for
+use with the emulator.
+
+## TDC comparisons
+
+The three TDC sets share the same entry positions and lengths. Counts below
+are differing byte positions relative to untagged TDC.
+
+| File and region | [a1] | [a2] |
+| --- | ---: | ---: |
+| STARA.COM directory area | 3 | 0 |
+| STARA.COM SAVE | 95,834 | 0 |
+| STARB.COM directory area | 1 | 0 |
+| STARB.COM INSTANCE | 795 | 0 |
+| STARB.COM GAME-OV | 5,055 | 0 |
+| STARB.COM COMM-OV | 68 | 0 |
+| STARB.COM HYPER-OV | 37 | 0 |
+| STARB.COM PORTMENU-OV | 9 | 0 |
+| STARB.COM LSYSICON | 9 | 0 |
+| STARB.COM STP-OV | 8 | 2 |
+| STARB.COM TDEPOT-OV | 6 | 0 |
+| STARB.COM PERSONNEL-OV | 4 | 0 |
+| STARB.COM CONFIG-OV | 4 | 0 |
+| STARB.COM SHIPBUTTONS | 2 | 0 |
+| **Both data files combined** | **101,835** | **2** |
+
+**[a1]** has a populated SAVE region. In the other eight sets every SAVE
+byte is a space. SAVE and INSTANCE account for 96,629 differences (94.9%).
+This is consistent with prior play. INSTANCE also contains initial world data,
+so the comparison cannot attribute every difference there to gameplay.
+The remaining 5,206 bytes include changes to code overlays. The
+[DOS save audit](save-compatibility.md) confirmed writes to overlay variables
+and stack buffers during play. The populated [a1] pair has zero timestamps
+and save flags. Its loadability remains unverified. See the
+[save routine](../starflt1-out/overlays/GAME-OV.c#L2541) and the
+[emulator's in-memory writes](../src/emul/call.c#L165).
+
+**[a2]** matches untagged TDC's STARA.COM exactly. Its STARB.COM matches
+the extra `tdc/STARB.CO_` byte for byte. The two STARB.COM files differ
+only at offsets 361,445 and 361,446 inside STP-OV. The two STARFLT.COM
+executables differ at 14 byte positions, excluded from the table above.
+
+## What STP-OV does
+
+The [SECURE entry point](../starflt1-out/starflt.c#L29387) loads this
+1,440-byte overlay and calls STP. The overlay [prompts for a security
+code](../starflt1-out/overlays/STP-OV.c#L669), requests confirmation,
+[checks the response and handles a retry](../starflt1-out/overlays/STP-OV.c#L847).
+The repository does not spell out the initials. The two TDC bytes are in
+this overlay, outside the saved game regions. Their precise effect and
+which copy came first remain unverified. The checked-in disassembly is
+for the working set, so its absolute offsets cannot be applied to TDC.
+
+For each additional source, keep a separate ignored folder, record the
+original hashes before running the game, then compare the directory layout
+and named entries. Report SAVE and INSTANCE separately so that potential
+state changes remain distinguishable from code and asset differences.

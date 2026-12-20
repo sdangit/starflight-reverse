@@ -1,5 +1,5 @@
 #ifdef SDL
-#include<SDL2/SDL.h>
+#include<SDL.h>
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
@@ -14,6 +14,13 @@ static SDL_Texture *texture;
 
 #define WIDTH 640
 #define HEIGHT 480
+#define GAME_WIDTH 160
+#define GAME_HEIGHT 200
+static int graphicsMode;
+// |EGA transfers 0x2d0 bytes at 40 bytes per EGA scanline.
+enum { PORT_ROWS = 18 };
+static uint32_t portBackground[PORT_ROWS * 2 * WIDTH];
+static int savedTop = -1;
 
 uint32_t* pixels;
 
@@ -303,7 +310,12 @@ static char vgafont8[256*8] =
 static int GraphicsInitThread(void *ptr)
 {
 #ifdef SDL
-    window = SDL_CreateWindow("Hello World!", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, WIDTH, HEIGHT, SDL_WINDOW_SHOWN);
+#ifdef STARFLT2
+    const char *title = "Starflight 2 (VGA) - RAM only";
+#else
+    const char *title = "Starflight 1 - RAM only";
+#endif
+    window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, WIDTH, HEIGHT, SDL_WINDOW_SHOWN);
     if (window == NULL)
     {
         printf("SDL_CreateWindow Error: %s", SDL_GetError());
@@ -328,6 +340,7 @@ static int GraphicsInitThread(void *ptr)
     }
 #endif
     pixels = malloc(WIDTH * HEIGHT * sizeof(uint32_t));
+    if (!pixels) exit(1);
     GraphicsClear(0);
     return 0;
 }
@@ -337,16 +350,12 @@ void GraphicsInit()
 #ifdef SDL
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0)
     {
-        printf("SDL_Init Error: %s\n", SDL_GetError());
-        return;
+        fprintf(stderr,"SDL_Init Error: %s\n", SDL_GetError());
+        exit(1);
     }
-    FILE* file;
-    file = freopen("stdout", "w", stdout); // redirects stdout
-    file = freopen("stderr", "w", stderr); // redirects stderr
-    GraphicsInitThread(NULL);
-#else
-    GraphicsInitThread(NULL);
 #endif
+    GraphicsInitThread(NULL);
+    if (!pixels) exit(1);
 }
 
 void GraphicsUpdate()
@@ -354,7 +363,8 @@ void GraphicsUpdate()
 #ifdef SDL
     SDL_UpdateTexture(texture, NULL, pixels, WIDTH * sizeof(uint32_t));
     SDL_RenderClear(renderer);
-    SDL_RenderCopy(renderer, texture, NULL, NULL);
+    SDL_Rect source = {0, 0, WIDTH, graphicsMode ? GAME_HEIGHT * 2 : 200};
+    SDL_RenderCopy(renderer, texture, &source, NULL);
     SDL_RenderPresent(renderer);
     SDL_PumpEvents();
 #endif
@@ -367,7 +377,7 @@ void GraphicsWait()
 
     while(1)
     {
-        SDL_WaitEvent(&event);
+        if (!SDL_WaitEvent(&event)) continue;
         switch (event.type)
         {
             case SDL_QUIT:
@@ -383,7 +393,10 @@ void GraphicsQuit()
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+    SDL_Quit();
 #endif
+    free(pixels);
+    pixels = NULL;
 }
 
 void GraphicsSetCursor(int x, int y)
@@ -400,6 +413,7 @@ void GraphicsCarriageReturn()
 
 void GraphicsChar(unsigned char s)
 {
+    if ((unsigned)cursorx >= WIDTH / 8 || (unsigned)cursory >= HEIGHT / 8) return;
     for(int jj=0; jj<8; jj++)
     {
         int offset = ((int)s)*8 + jj;
@@ -432,6 +446,9 @@ void GraphicsText(char *s, int n)
 // 0 = text, 1 = ega graphics
 void GraphicsMode(int mode)
 {
+    savedTop = -1;
+    graphicsMode = mode;
+    GraphicsSetCursor(0, 0);
     GraphicsClear(0);
 }
 
@@ -446,76 +463,106 @@ void GraphicsClear(int color)
 }
 
 
-void GraphicsLine(int x1, int y1, int x2, int y2, int color, int xormode)
+// EGA game coordinates start at the bottom left. Each game pixel covers
+// four columns and two rows of the host framebuffer.
+static void plot(int x, int y, int color, int xormode)
 {
-    x1 <<= 2;
-    y1 = 400-(y1<<1);
-    x2 <<= 2;
-    y2 = 400 - (y2<<1);
-    float x = x1;
-    float y = y1;
-    float dx = (x2 - x1);
-    float dy = (y2 - y1);
-    int n = fabs(dx);
-    if (fabs(dy) > n) n = fabs(dy);
-    if (n == 0) return;
-    dx /= n;
-    dy /= n;
-    for(int i=0; i<=n; i++)
+    if ((unsigned)x >= GAME_WIDTH || (unsigned)y >= GAME_HEIGHT) return;
+    uint32_t *dst = pixels + (GAME_HEIGHT - 1 - y) * 2 * WIDTH + x * 4;
+    unsigned index = color & 15;
+    if (xormode)
     {
-        pixels[(int)y*WIDTH+(int)x] = colortable[color&0xF];
-        x += dx;
-        y += dy;
+        // XOR palette indices, since the EGA palette is not linear in RGB.
+        for (int i = 0; i < 16; i++)
+            if (*dst == (uint32_t)colortable[i]) { index ^= i; break; }
     }
-    GraphicsUpdate();
+    for (int i = 0; i < 4; i++)
+        dst[i] = dst[WIDTH + i] = colortable[index];
 }
 
 void GraphicsPixel(int x, int y, int color)
 {
-    x <<= 2;
-    y = 400-(y<<1);
-    pixels[(y+0)*WIDTH+(x+0)] = colortable[color&0xF];
-    pixels[(y+0)*WIDTH+(x+1)] = colortable[color&0xF];
-    pixels[(y+1)*WIDTH+(x+1)] = colortable[color&0xF];
-    pixels[(y+1)*WIDTH+(x+0)] = colortable[color&0xF];
-    pixels[(y+0)*WIDTH+(x+2)] = colortable[color&0xF];
-    pixels[(y+1)*WIDTH+(x+2)] = colortable[color&0xF];
-    pixels[(y+0)*WIDTH+(x+3)] = colortable[color&0xF];
-    pixels[(y+1)*WIDTH+(x+3)] = colortable[color&0xF];
+    plot(x, y, color, 0);
 }
 
-void GraphicsBLT(int x1, int y1, int h, int w, char* image, int color)
+void GraphicsLine(int x1, int y1, int x2, int y2, int color, int xormode)
 {
-    short int *img = (short int*)image;
-    int n = 0;
-    for(int y=y1; y>y1-h; y--)
-    for(int x=x1; x<x1+w; x++)
+    int dx = abs(x2 - x1), sx = x1 < x2 ? 1 : -1;
+    int dy = -abs(y2 - y1), sy = y1 < y2 ? 1 : -1;
+    int error = dx + dy;
+    for (;;)
     {
-        int x0 = x << 2;
-        int y0 = 400 - (y << 1);
-        if (x0 >= 0)
-        if (y0 >= 0)
-        if (x0 < WIDTH)
-        if (y0 < HEIGHT)
-        if ((*img) & (1<<(15-n)))
-        {
-            pixels[(y0+0) * WIDTH + (x0+0)] = colortable[color&0xF];
-            pixels[(y0+0) * WIDTH + (x0+1)] = colortable[color&0xF];
-            pixels[(y0+1) * WIDTH + (x0+0)] = colortable[color&0xF];
-            pixels[(y0+1) * WIDTH + (x0+1)] = colortable[color&0xF];
-            pixels[(y0+0) * WIDTH + (x0+0+2)] = colortable[color&0xF];
-            pixels[(y0+0) * WIDTH + (x0+1+2)] = colortable[color&0xF];
-            pixels[(y0+1) * WIDTH + (x0+0+2)] = colortable[color&0xF];
-            pixels[(y0+1) * WIDTH + (x0+1+2)] = colortable[color&0xF];
-        }
-        n++;
-        if (n == 16)
-        {
-            n = 0;
-            img++;
-        }
+        plot(x1, y1, color, xormode);
+        if (x1 == x2 && y1 == y2) break;
+        int twice = 2 * error;
+        if (twice >= dy) { error += dy; x1 += sx; }
+        if (twice <= dx) { error += dx; y1 += sy; }
     }
     GraphicsUpdate();
+}
+
+void GraphicsBLT(int x1, int y1, int h, int w, const unsigned char *image, int color, int xormode)
+{
+    // Packed MSB-first bits in little-endian words, including unaligned glyphs.
+    for (int row = 0; row < h; row++)
+    for (int col = 0; col < w; col++)
+    {
+        unsigned bit = (unsigned)row * w + col;
+        if (image[(bit / 8) ^ 1] & (0x80 >> (bit % 8)))
+            plot(x1 + col, y1 - row, color, xormode);
+    }
+    GraphicsUpdate();
+}
+
+void GraphicsFillRect(int left, int bottom, int right, int top, int color)
+{
+    for (int y = bottom < 0 ? 0 : bottom; y <= top && y < GAME_HEIGHT; y++)
+    for (int x = left < 0 ? 0 : left; x <= right && x < GAME_WIDTH; x++)
+        GraphicsPixel(x, y, color);
+    GraphicsUpdate();
+}
+
+void GraphicsCopyBlock(int left, int top, int right, int bottom, int dstX, int dstY)
+{
+    // Scroll overlapping rectangles in the direction that preserves unread rows.
+    int width = right - left + 1;
+    if (left < 0 || dstX < 0 || width <= 0) return;
+    if (width > GAME_WIDTH - left) width = GAME_WIDTH - left;
+    if (width > GAME_WIDTH - dstX) width = GAME_WIDTH - dstX;
+    if (width <= 0) return;
+    for (int i = 0; i <= top - bottom; i++)
+    {
+        int y = dstY > top ? top - i : bottom + i;
+        int target = y + dstY - top;
+        if ((unsigned)y >= GAME_HEIGHT || (unsigned)target >= GAME_HEIGHT) continue;
+        for (int row = 0; row < 2; row++)
+            memmove(pixels + ((GAME_HEIGHT - 1 - target) * 2 + row) * WIDTH + dstX * 4,
+                    pixels + ((GAME_HEIGHT - 1 - y) * 2 + row) * WIDTH + left * 4,
+                    width * 4 * sizeof(*pixels));
+    }
+    GraphicsUpdate();
+}
+
+void GraphicsPortRegion(int top, int restore)
+{
+    // Copy the full strip before the sprite and its animated detail are drawn.
+    // A vertical step can change the next save position.
+    if (restore)
+    {
+        if (savedTop < 0) return;
+        top = savedTop;
+    }
+    savedTop = restore ? -1 : top;
+    for (int i = 0; i < PORT_ROWS; i++)
+    {
+        int y = top - i;
+        if ((unsigned)y >= GAME_HEIGHT) continue;
+        uint32_t *display = pixels + (GAME_HEIGHT - 1 - y) * 2 * WIDTH;
+        uint32_t *hidden = portBackground + i * 2 * WIDTH;
+        if (restore) memcpy(display, hidden, 2 * WIDTH * sizeof(*pixels));
+        else memcpy(hidden, display, 2 * WIDTH * sizeof(*pixels));
+    }
+    // The following sprite blit presents the completed frame.
 }
 
 int keyinbuffer = -1;
@@ -552,12 +599,11 @@ unsigned short GraphicsGetChar()
         keyinbuffer = -1;
         return temp;
     }
-    GraphicsSetCursor(0, 0);
-    GraphicsText("Wait", 4);
+    GraphicsUpdate();
     SDL_Event event;
     while(1)
     {
-        SDL_WaitEvent(&event);
+        if (!SDL_WaitEvent(&event)) continue;
         switch (event.type)
         {
             case SDL_QUIT:
@@ -575,40 +621,22 @@ unsigned short GraphicsGetChar()
 
 int GraphicsCharsInBuffer()
 {
-    //printf("keyboard check buffer\n");
-    #ifdef SDL
-        char dummy[256];
-        GraphicsSetCursor(0, 0);
-        sprintf(dummy, "Check %i", rand());
-        GraphicsText(dummy, strlen(dummy));
-
-        SDL_Event event;
-        SDL_WaitEventTimeout(&event, 1);
-        switch (event.type)
-        {
-            case SDL_QUIT:
-                GraphicsQuit();
-                exit(1);
-            case SDL_KEYDOWN:
-                keyinbuffer = GetKey(event.key.keysym.sym);
-                sprintf(dummy, "  (%i)", event.key.keysym.sym);
-                GraphicsText(dummy, strlen(dummy));
-                return 1;
-        }
-        return 0;
-    /*
-        SDL_Event events[5];
-        GraphicsSetCursor(0, 0);
-
-        SDL_PumpEvents();
-        int x = SDL_PeepEvents(events, 5, SDL_PEEKEVENT, SDL_KEYDOWN, SDL_KEYDOWN);
-        sprintf(dummy, "Check %i %i", x, rand());
-        GraphicsText(dummy, strlen(dummy));
-    return SDL_PeepEvents(events, 5, SDL_PEEKEVENT, SDL_KEYDOWN, SDL_KEYDOWN);
-    */
-    #else
+#ifdef SDL
+    if (keyinbuffer > 0) return 1;
+    SDL_Event event;
+    if (!SDL_WaitEventTimeout(&event, 1)) return 0;
+    if (event.type == SDL_QUIT)
+    {
+        GraphicsQuit();
+        exit(0);
+    }
+    if (event.type == SDL_KEYDOWN)
+    {
+        keyinbuffer = GetKey(event.key.keysym.sym);
+        return 1;
+    }
+#endif
     return 0;
-    #endif
 }
 
 void GraphicsSave(char *filename)
@@ -635,3 +663,32 @@ void GraphicsSave(char *filename)
   }
   fclose(file);
 }
+
+#ifdef STARFLT2
+void GraphicsVGA(const unsigned char *screen, const unsigned char *dac, int mode)
+{
+    if (mode == 0x13) {
+        uint32_t colors[256];
+        for (int i=0; i<256; i++)
+            colors[i] = ((dac[3*i]&63)*255/63 << 16) |
+                        ((dac[3*i+1]&63)*255/63 << 8) | ((dac[3*i+2]&63)*255/63);
+        for (int y=0; y<200; y++) {
+            uint32_t *row = pixels + 2*y*WIDTH;
+            for (int x=0; x<320; x++)
+                row[2*x] = row[2*x+1] = colors[*screen++];
+            memcpy(row+WIDTH,row,WIDTH*sizeof(*pixels));
+        }
+    } else {
+        GraphicsSetCursor(0,0);
+        for (int i=0;i<80*25;i++) GraphicsChar(screen[2*i]);
+    }
+    GraphicsUpdate();
+}
+
+void GraphicsSnapshot(const char *path)
+{
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(pixels,WIDTH,graphicsMode?400:200,
+                                                       32,4*WIDTH,SDL_PIXELFORMAT_RGB888);
+    if (s) { SDL_SaveBMP(s,path); SDL_FreeSurface(s); }
+}
+#endif

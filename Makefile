@@ -1,118 +1,131 @@
-CC = gcc
-CFLAGS = -O2 -Werror-implicit-function-declaration
+CC ?= cc
+CFLAGS ?= -O2 -Werror-implicit-function-declaration
+SDL_CFLAGS = $(shell pkg-config --cflags sdl2 2>/dev/null || sdl2-config --cflags)
+SDL_LIBS = $(shell pkg-config --libs sdl2 2>/dev/null || sdl2-config --libs)
 
-all: disasOV1 disasOV2 emulate emulatesdl extractplanets1 extractplanetsdata1 extractdata1 extractinstance1 extractinstance2 extractvessels1 emulatecomm1
+SF1_TOOLS := disasOV1 emulate extractplanets1 extractplanetsdata1 extractdata1 \
+             extractinstance1 extractvessels1 emulatecomm1
+SF2_TOOLS := disasOV2 extractinstance2
+SF1_SDL := dist/sdl/sf1/emulatesdl
+SF2_SDL := dist/sdl/sf2/emulatesdl
+PROGRAMS := $(SF1_TOOLS) $(SF2_TOOLS) emulatesdl emulatesdl1 emulatesdl2
+BINARIES := $(addprefix dist/tools/sf1/,$(SF1_TOOLS)) $(addprefix dist/tools/sf2/,$(SF2_TOOLS)) $(SF1_SDL) $(SF2_SDL)
 
-disasmX86.o: src/disasmX86/debugger.c
-	$(CC) $(CFLAGS) -c src/disasmX86/debugger.c -o disasmX86.o
+.PHONY: all clean sdl $(PROGRAMS)
+all: $(PROGRAMS)
+sdl: $(SF1_SDL) $(SF2_SDL)
+$(SF1_TOOLS): %: dist/tools/sf1/%
+$(SF2_TOOLS): %: dist/tools/sf2/%
+emulatesdl emulatesdl1: $(SF1_SDL)
+emulatesdl2: $(SF2_SDL)
 
-utils.o: src/disasOV/utils.c src/disasOV/utils.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/utils.c -o utils.o
+# Keep objects with different game definitions or graphics backends separate.
+DISASM := disasOV/disasOV.o disasOV/global.o disasOV/dictionary.o disasOV/extract.o \
+          disasOV/parser.o disasOV/stack.o disasOV/postfix2infix.o disasOV/transpile2C.o \
+          disasOV/graph.o extract/huffman.o
+INSTANCE := extract/instance.o disasOV/extract.o disasOV/global.o extract/huffman.o
+EMULATOR := emul/call.o emul/findword.o emul/callstack.o disasOV/global.o emul/graphics.o emul/fract.o
+COMMON := build/common/disasmX86/debugger.o build/common/cpu/cpu.o build/sf2/disasOV/utils.o
 
-cpu.o: src/cpu/cpu.c
-	$(CC) $(CFLAGS) -c src/cpu/cpu.c -o cpu.o
+dist/tools/sf1/disasOV1: $(addprefix build/sf1/,$(DISASM)) $(COMMON)
+dist/tools/sf2/disasOV2: $(addprefix build/sf2/,$(DISASM)) $(COMMON)
+dist/tools/sf1/extractinstance1: $(addprefix build/sf1/,$(INSTANCE))
+dist/tools/sf2/extractinstance2: $(addprefix build/sf2/,$(INSTANCE))
+dist/tools/sf1/extractdata1: build/sf1/extract/extractdata.o
 
-patch.o: src/patch/patch.c
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/patch/patch.c -o patch.o
+dist/tools/sf1/emulate: build/sf1/emul/emul.o
+dist/tools/sf1/extractplanets1: build/sf1/extract/extractplanets.o
+dist/tools/sf1/extractplanetsdata1: build/sf1/extract/extractplanetsdata.o
+dist/tools/sf1/emulatecomm1: build/sf1/extract/emulatecomm.o
+dist/tools/sf1/emulate dist/tools/sf1/extractplanets1 dist/tools/sf1/extractplanetsdata1 dist/tools/sf1/emulatecomm1: \
+    $(addprefix build/sf1/,$(EMULATOR)) build/common/cpu/cpu.o build/sf1/patch/patch.o
 
-transpile2C1.o: src/disasOV/transpile2C.c src/disasOV/transpile2C.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/transpile2C.c -o transpile2C1.o
+$(SF1_SDL): build/sdl/sf1/emul/emul.o
+dist/tools/sf1/extractvessels1: build/sdl/sf1/extract/extractvessels.o build/sf1/patch/patch.o
+$(SF1_SDL) dist/tools/sf1/extractvessels1: build/sdl/sf1/emul/speaker.o $(addprefix build/sdl/sf1/,$(EMULATOR)) build/common/cpu/cpu.o
+$(SF1_SDL) dist/tools/sf1/extractvessels1: LDLIBS += $(SDL_LIBS)
 
-transpile2C2.o: src/disasOV/transpile2C.c src/disasOV/transpile2C.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/transpile2C.c -o transpile2C2.o
+$(SF2_SDL): build/sdl/sf2/emul/sf2.o build/sdl/sf2/emul/graphics.o build/sdl/sf2/emul/speaker.o
+$(SF2_SDL): LDLIBS += $(SDL_LIBS) $(shell pkg-config --libs unicorn)
 
-dictionary1.o: src/disasOV/dictionary.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/dictionary.c -o dictionary1.o
+$(BINARIES):
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(LDFLAGS) $^ -o $@ $(LDLIBS)
 
-dictionary2.o: src/disasOV/dictionary.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/dictionary.c -o dictionary2.o
+build/sf1/%.o: CPPFLAGS += -DSTARFLT1
+build/sf2/%.o: CPPFLAGS += -DSTARFLT2
+build/sdl/sf1/%.o: CPPFLAGS += -DSTARFLT1 -DSDL $(SDL_CFLAGS)
 
-parser1.o: src/disasOV/parser.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/parser.c -o parser1.o
+build/sdl/sf2/%.o: CPPFLAGS += -DSTARFLT2 -DSDL $(SDL_CFLAGS)
+build/sdl/sf2/emul/sf2.o: CPPFLAGS += $(shell pkg-config --cflags unicorn)
+build/sdl/sf2/emul/sf2.o: | check-unicorn
 
-parser2.o: src/disasOV/parser.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/parser.c -o parser2.o
+.PHONY: check-unicorn
+check-unicorn:
+	@pkg-config --exists unicorn || { echo "SF2 SDL requires pkg-config and Unicorn (brew install pkgconf unicorn)" >&2; exit 1; }
 
-extract1.o: src/disasOV/extract.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/extract.c -o extract1.o
+define compile
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+endef
 
-extract2.o: src/disasOV/extract.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/extract.c -o extract2.o
+build/common/%.o: src/%.c
+	$(compile)
+build/sf1/%.o: src/%.c
+	$(compile)
+build/sf2/%.o: src/%.c
+	$(compile)
+build/sdl/sf1/%.o: src/%.c
+	$(compile)
 
-global1.o: src/disasOV/global.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/global.c -o global1.o
+build/sdl/sf2/%.o: src/%.c
+	$(compile)
 
-global2.o: src/disasOV/global.c src/disasOV/global.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/global.c -o global2.o
-
-stack1.o: src/disasOV/stack.c src/disasOV/stack.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/stack.c -o stack1.o
-
-stack2.o: src/disasOV/stack.c src/disasOV/stack.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/stack.c -o stack2.o
-
-huffman1.o: src/extract/huffman.c src/extract/huffman.h
-		$(CC) $(CFLAGS) -DSTARFLT1 -c src/extract/huffman.c -o huffman1.o
-
-huffman2.o: src/extract/huffman.c src/extract/huffman.h
-		$(CC) $(CFLAGS) -DSTARFLT2 -c src/extract/huffman.c -o huffman2.o
-
-postfix2infix1.o: src/disasOV/postfix2infix.c src/disasOV/postfix2infix.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/postfix2infix.c -o postfix2infix1.o
-
-postfix2infix2.o: src/disasOV/postfix2infix.c src/disasOV/postfix2infix.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/postfix2infix.c -o postfix2infix2.o
-
-graph1.o: src/disasOV/graph.c src/disasOV/graph.h
-	$(CC) $(CFLAGS) -DSTARFLT1 -c src/disasOV/graph.c -o graph1.o
-
-graph2.o: src/disasOV/graph.c src/disasOV/graph.h
-	$(CC) $(CFLAGS) -DSTARFLT2 -c src/disasOV/graph.c -o graph2.o
-
-extractdata1: src/extract/extractdata.c
-		$(CC) $(CFLAGS) -DSTARFLT1 src/extract/extractdata.c -o extractdata1
-
-disasOV1: src/disasOV/disasOV.c disasmX86.o global1.o dictionary1.o extract1.o parser1.o cpu.o utils.o stack1.o postfix2infix1.o transpile2C1.o graph1.o huffman1.o
-	$(CC) $(CFLAGS) -DSTARFLT1 src/disasOV/disasOV.c -o disasOV1 disasmX86.o global1.o dictionary1.o extract1.o parser1.o cpu.o utils.o stack1.o postfix2infix1.o transpile2C1.o graph1.o  huffman1.o
-
-disasOV2: src/disasOV/disasOV.c disasmX86.o global2.o dictionary2.o extract2.o parser2.o cpu.o utils.o stack2.o postfix2infix2.o transpile2C2.o graph2.o huffman2.o
-	$(CC) $(CFLAGS) -DSTARFLT2 src/disasOV/disasOV.c -o disasOV2 disasmX86.o global2.o dictionary2.o extract2.o parser2.o cpu.o utils.o stack2.o postfix2infix2.o transpile2C2.o graph2.o huffman2.o
-
-emulate: src/emul/emul.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o
-	$(CC) $(CFLAGS) -DSTARFLT1 src/emul/emul.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o -o emulate
-
-emulatesdl: src/emul/emul.c src/emul/call.c cpu.o src/emul/findword.c src/emul/callstack.c src/disasOV/global.c src/emul/graphics.c src/emul/fract.c
-	$(CC) $(CFLAGS) -DSTARFLT1 -DSDL src/emul/emul.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c -o emulatesdl -lSDL2
-
-extractplanets1: src/extract/extractplanets.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o
-	$(CC) $(CFLAGS) -DSTARFLT1 src/extract/extractplanets.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o -o extractplanets1
-
-extractplanetsdata1: src/extract/extractplanetsdata.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o
-	$(CC) $(CFLAGS) -DSTARFLT1 src/extract/extractplanetsdata.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o -o extractplanetsdata1
-
-extractinstance1: src/extract/instance.c extract1.o huffman1.o
-	$(CC) $(CFLAGS) -DSTARFLT1 src/extract/instance.c -o extractinstance1 extract1.o global1.o huffman1.o
-
-extractinstance2: src/extract/instance.c extract2.o huffman2.o
-	$(CC) $(CFLAGS) -DSTARFLT2 src/extract/instance.c -o extractinstance2 extract2.o global2.o huffman2.o
-
-extractvessels1: src/extract/extractvessels.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o
-	$(CC) $(CFLAGS) -DSDL -DSTARFLT1 src/extract/extractvessels.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o -o extractvessels1 -lSDL2
-
-emulatecomm1: src/extract/emulatecomm.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o
-	$(CC) $(CFLAGS) -DSTARFLT1 src/extract/emulatecomm.c src/emul/call.c src/emul/findword.c src/emul/callstack.c cpu.o src/disasOV/global.c src/emul/graphics.c src/emul/fract.c patch.o -o emulatecomm1
-
-.PHONY: clean all
+-include $(wildcard build/*/*/*.d build/sdl/*/*/*.d)
 
 clean:
-	rm -f *.o
-	rm -f disasOV1
-	rm -f disasOV2
-	rm -f extractinstance1
-	rm -f extractinstance2
-	rm -f emulate
-	rm -f emulatesdl
-	rm -f extractplanets1
-	rm -f extractplanetsdata1
-	rm -f extractvessels1
-	rm -f emulatecomm1
+	$(RM) $(BINARIES) build/guest-word build/test-graphics build/test-audio build/test-audio.raw build/*/*/*.o build/*/*/*.d build/sdl/*/*/*.o build/sdl/*/*/*.d
+
+.PHONY: test-graphics
+test-graphics: build/test-graphics
+	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./build/test-graphics
+
+build/test-graphics: tests/graphics.c build/sdl/sf1/emul/graphics.o
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SDL_CFLAGS) $(LDFLAGS) $^ -o $@ $(SDL_LIBS)
+
+.PHONY: test-audio
+test-audio: build/test-audio
+	SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=build/test-audio.raw ./build/test-audio
+
+build/test-audio: tests/audio.c build/sdl/sf1/emul/speaker.o
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DSDL $(SDL_CFLAGS) $(LDFLAGS) $^ -o $@ $(SDL_LIBS)
+
+.PHONY: test-sf2
+test-sf2: $(SF2_SDL)
+	SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software SDL_AUDIODRIVER=dummy ./$(SF2_SDL) --smoke
+
+.PHONY: test-resume
+build/guest-word: tests/guest_word.c | check-unicorn
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(shell pkg-config --cflags unicorn) $< -o $@ $(LDFLAGS) $(shell pkg-config --libs unicorn)
+
+test-resume: disasOV1 disasOV2 build/guest-word
+	python3 -B tests/resume_paths.py
+
+.PHONY: test-static test-sources
+test-static: disasOV1 disasOV2
+	@mkdir -p build/audit
+	@set -e; for game in 1 2; do \
+		python3 -B tests/write_inventory.py $$game > build/audit/regions$$game.csv; \
+		diff -u docs/starflight$$game-regions.csv build/audit/regions$$game.csv; \
+		python3 -B tests/write_paths.py $$game > build/audit/paths$$game.csv; \
+		diff -u docs/starflight$$game-write-paths.csv build/audit/paths$$game.csv; \
+	done
+	python3 -B tests/state_lifetime.py > build/audit/lifetime.csv
+	diff -u docs/state-lifetime.csv build/audit/lifetime.csv
+	python3 -B tests/resume_paths.py --static-only
+
+test-sources:
+	@mkdir -p build/audit
+	python3 -B tests/start_state.py > build/audit/start.csv
+	diff -u docs/start-state.csv build/audit/start.csv

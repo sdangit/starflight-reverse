@@ -1,0 +1,85 @@
+game,unit_or_word,guest_hex,disk,start,end_exclusive,path_effect
+1,PORTMENU-OV,ed3a,B,229898,229902,entry replaces with TIME + 40000
+1,PORTMENU-OV,ea6b,B,229179,229181,first drawing reads X
+1,PORTMENU-OV,ea6f,B,229183,229185,first drawing reads Y
+1,PORTMENU-OV,eced,B,229821,229823,first drawing reads door
+1,PORTMENU-OV,f09f,B,230767,230769,drawing clears index before lookup
+1,GAME-OV,de86,B,331606,331828,load overwrites from A before return jump
+1,SYSK,2ca8,,,,restore current host word outside DS slice
+1,MAXDRV,4567,A,65311,65313,restore current host word
+1,#CACHE,09ef,,,,restore current host word outside DS slice
+1,[#CACHE],5d31,A,71401,71403,restore current host word
+1,DBUF-SEG,55e6,A,69534,69536,restore current host word
+1,HBUF-SEG,55d8,A,69520,69522,restore current host word
+1,BUF-CNT,5656,A,69646,69648,restore current host word
+1,MONITOR,584a,A,70146,70148,restore current host word
+1,MPS,5245,A,68605,68607,restore current host word
+1,?TANDRG,84ec,A,81572,81574,restore current host word
+1,?EGA,5da3,A,71515,71517,restore current host word
+1,COLOR,55f2,A,69546,69548,restore pre-menu word from stack
+1,DCOLOR,55ff,A,69559,69561,restore pre-menu word from stack
+1,ABLT,589d,A,70229,70231,restore pre-menu word from stack
+1,WBLT,5892,A,70218,70220,restore pre-menu word from stack
+1,LBLT,5887,A,70207,70209,restore pre-menu word from stack
+1,XORMODE,587c,A,70196,70198,restore pre-menu word from stack
+1,XBLT,586e,A,70182,70184,restore pre-menu word from stack
+1,YBLT,5863,A,70171,70173,restore pre-menu word from stack
+1,YTABL,563a,A,69618,69620,restore pre-menu word from stack
+1,ASKMOUNT,4658,A,65552,65554,restore pre-menu word from stack
+1,inside OPERATOR@078c,07e6,,,,restore pre-menu word from stack outside DS slice
+1,inside OPERATOR@078c,07fa,,,,restore pre-menu word from stack outside DS slice
+1,'VERSIONERR,6c62,A,75290,75292,restore pre-menu word from stack
+1,(TIME),0188,,,,restore pre-menu word from stack outside DS slice
+1,inside (TIME)@0188,018a,,,,restore pre-menu word from stack outside DS slice
+1,LAST-UPDATE,6201,A,72633,72635,restore pre-menu word from stack
+1,inside LAST-UPDATE@6201,6203,A,72635,72637,restore pre-menu word from stack
+1,BLTSEG,58aa,A,70242,70244,restore pre-menu word from stack
+1,VSP,54b4,A,69228,69230,overlay and task stack pointer
+1,?COMBAT,5e46,A,71678,71680,combat DS candidate outside HOST and vectors
+1,'KEY-CA,5f09,A,71873,71875,combat DS candidate outside HOST and vectors
+1,'CLEANU,5efb,A,71859,71861,combat DS candidate outside HOST and vectors
+1,CONTEXT-ID#,5a5c,A,70676,70678,combat DS candidate outside HOST and vectors
+2,PORTMENU-OV,ef0f,B,234495,234499,entry replaces with TIME + 40000
+2,PORTMENU-OV,edf7,B,234215,234217,first drawing reads X
+2,PORTMENU-OV,ee02,B,234226,234228,first drawing reads Y
+2,PORTMENU-OV,eed0,B,234432,234434,first drawing reads door
+2,PORTMENU-OV,f1be,B,235182,235184,drawing clears index before lookup
+2,MODGAME,dd32,A,247426,247648,load overwrites from A before return jump
+2,SYSK,2ca8,,,,restore current host word outside DS slice
+2,MAXDRV,40d4,A,78476,78478,restore current host word
+2,#CACHE,09ef,,,,restore current host word outside DS slice
+2,[#CACHE,5ec0,A,86136,86138,restore current host word
+2,DBUF-SE,573b,A,84211,84213,restore current host word
+2,HBUF-SE,572d,A,84197,84199,restore current host word
+2,XBUF-SE,542b,A,83427,83429,restore current host word
+2,MONITOR,59fe,A,84918,84920,restore current host word
+2,MPS,53a9,A,83297,83299,restore current host word
+2,DBUF-SI,51b8,A,82800,82802,restore current host word
+2,?EGA,5f1b,A,86227,86229,restore current host word
+2,P/B,5208,A,82880,82882,restore current host word
+2,DICT,5436,A,83438,83440,restore current host word
+2,inside CLOSE-O@84c4,84c8,A,95872,95874,restore current host word
+2,FONTSEG,5410,A,83400,83402,restore current host word
+2,COLOR,5747,A,84223,84225,restore pre-menu word from stack
+2,DCOLOR,5754,A,84236,84238,restore pre-menu word from stack
+2,ABLT,5a77,A,85039,85041,restore pre-menu word from stack
+2,WBLT,5a6c,A,85028,85030,restore pre-menu word from stack
+2,LBLT,5a61,A,85017,85019,restore pre-menu word from stack
+2,XORMODE,5a56,A,85006,85008,restore pre-menu word from stack
+2,XBLT,5a48,A,84992,84994,restore pre-menu word from stack
+2,YBLT,5a3d,A,84981,84983,restore pre-menu word from stack
+2,YTABL,578f,A,84295,84297,restore pre-menu word from stack
+2,ASKMOUN,460e,A,79814,79816,restore pre-menu word from stack
+2,inside OPERATOR@078c,07e6,,,,restore pre-menu word from stack outside DS slice
+2,inside OPERATOR@078c,07fa,,,,restore pre-menu word from stack outside DS slice
+2,'VERSIO,6c5b,A,89619,89621,restore pre-menu word from stack
+2,(TIME),0188,,,,restore pre-menu word from stack outside DS slice
+2,inside (TIME)@0188,018a,,,,restore pre-menu word from stack outside DS slice
+2,LAST-UP,6412,A,87498,87500,restore pre-menu word from stack
+2,inside LAST-UP@6412,6414,A,87500,87502,restore pre-menu word from stack
+2,BLTSEG,5a84,A,85052,85054,restore pre-menu word from stack
+2,W5638,5638,A,83952,83954,overlay and task stack pointer
+2,?COMBAT,5fc9,A,86401,86403,combat DS candidate outside HOST and vectors
+2,'KEY-CA,60a0,A,86616,86618,combat DS candidate outside HOST and vectors
+2,'CLEANU,6092,A,86602,86604,combat DS candidate outside HOST and vectors
+2,CONTEXT_3,5c2c,A,85476,85478,combat DS candidate outside HOST and vectors

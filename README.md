@@ -1,5 +1,58 @@
 # Starflight-Reverse #
 
+## Building and running on macOS
+
+Use the Xcode Command Line Tools. Run from the repository root so both
+programs can locate your game files.
+
+```sh
+brew install sdl2 pkgconf unicorn
+make sdl
+```
+
+| Target | Run | Required files |
+| --- | --- | --- |
+| `make emulatesdl1` (also `make emulatesdl`) | `./dist/sdl/sf1/emulatesdl` | STARFLT.COM, STARA.COM and STARB.COM in `starflt1-in/` |
+| `make emulatesdl2` | `./dist/sdl/sf2/emulatesdl` | STARFLT2.COM, STAR2A.COM and STAR2B.COM in `starflt2-in/`, plus VGA assets below |
+
+**Both experimental SDL programs keep all disk changes in memory.
+Closing either program loses progress, even after a guest save message.**
+
+SF1 uses the project's Forth interpreter and only needs SDL2. Choose 5
+for EGA and press Return. Press a key to advance each intro screen.
+The Escape menu still stops at an unimplemented display conversion.
+
+SF2 runs the original 16-bit program and R2 graphics driver using Unicorn
+with SDL2 video, input and PC speaker output. VGA is selected automatically.
+Provide `R2.OVL`, `ANIM.RAW`, `PORT.RAW`, `STRPICS.RAW`, `CPICS.VGA`,
+`ENDPIC.VGA`, `SPLSH.VGA`, `STARS.VGA` and `TRPICS.VGA`. The loader
+looks for each asset in `starflt2-in/`, then `gog/`, `exodos/` and `tdc/`
+under it. Use the [reference versions](docs/starflight2-versions.md).
+The DOS services and timing model cover a limited set of tests so far.
+
+Run `make test-graphics test-audio` for SDL component tests and
+`make test-sf2` for a headless SF2 starport and Save & Quit test with the
+game files present. Set `SF_TRACE=1` to [trace disk writes](docs/write-inventory.md).
+
+Run `make` for all targets, or `make disasOV1 disasOV2` to build only the
+disassemblers without SDL2 or Unicorn. Tools go in `dist/tools/sf1/` and
+`dist/tools/sf2/`. Intermediate files stay under `build/`. Running the
+disassemblers regenerates tracked analysis files under `starflt1-out/`
+and `starflt2-out/`. Neither game links the generated C as a standalone game.
+
+## Design proposals under review
+
+- [Implementation plan and acceptance tests](docs/implementation-plan.md)
+- [Original and remastered modes, replacement packs and extensions](docs/remaster.md)
+- [Resume paths, task callbacks and timer tests](docs/resume-paths.md)
+- [Native Apple port options and roadmap](docs/apple-port.md)
+- [Timing, DOSBox calibration and gameplay tests](docs/timing.md)
+- [Save state, portability and recovery](docs/save-state.md)
+- [Starting images and state that survives resume](docs/start-and-resume.md)
+- [Static analysis plan for disk writes](docs/disk-write-analysis.md)
+- [Disk write inventory and region maps](docs/write-inventory.md)
+- [DOS save compatibility and byte comparisons](docs/save-compatibility.md)
+
 ## What is Starflight? ##
 
 ![Starflight 1 for the PC](images/starflight-game.gif)
@@ -224,6 +277,10 @@ Transformation:
 | 0x1690          | EXIT        | `}`                                                                     |
 
 ## Files ##
+
+See the [Starflight 1 source comparison](docs/starflight1-versions.md) for file hashes, save regions and comparisons of the working set, TDC, eXoDOS and GOG copies.
+
+The [Starflight 2 source comparison](docs/starflight2-versions.md) identifies the build used by the disassembler and compares three TDC installers with the installed copies.
 
 The game comes in 3 Files
 * STARA.COM and STARB.COM: Both contain the game data and the game executable stored in a its own directory structure.
