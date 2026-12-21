@@ -314,3 +314,53 @@ Maneuver matched at 5, 5 and 11 samples respectively. These include
 the first VGA splash and the options panel on each route. This checks
 the guest pixels only. Palette conversion, window presentation and
 intermediate animation frames are outside this comparison.
+
+## Alternate display modes
+
+Run `make test-video-modes` with both reference trios, the installed SF2
+EGA assets and the usual SDL build dependencies. It uses temporary slots.
+[Pixel tests](../tests/graphics.c) check bit positions, palette lookup,
+plane combinations, row interleaving and Hercules centering.
+[Guest tests](../tests/video_modes.py) compare FNV-1a fingerprints of
+video RAM and check the five SF1 presentations are distinct.
+
+The reference samples came from disposable DOSBox Staging installations
+at 3,000 cycles with the normal CPU core. For Hercules the machine was
+set to hercules. As in [the VGA comparison](../tests/sf2_vga.py), the
+copy of KEY jumped from 25e1 to a LIST stub at 2928 after INT 16h. The
+stub wrote display memory to redirected stdout, restored the registers,
+ran the displaced instructions and returned to 25e5. The samples cover
+the starport before movement, after one and two right steps, and Game
+Options before choosing an action.
+
+| Mode | Bytes per sample | Result |
+| --- | --- | --- |
+| SF1 black and white, RGB, composite | B800, 16,384 bytes | All four samples match for each choice |
+| SF1 Hercules | B000, 32,768 bytes | All four match |
+| SF2 CGA | B800, 16,384 bytes | All four match with spaced steps |
+| SF2 EGA | A000, 8,000 bytes per plane via read map 0–3 | All 16 plane comparisons match |
+
+SF1 uses the guest's 80-byte linear hidden rows and interleaved display
+rows. Switching from EGA to RGB through Game Options can change packed
+8 to C. Both map to EGA brown, and E>CGA searches the palette backwards.
+The converted two-step sample matched that transformation. The composite
+decoder uses four adjacent dots and the game's colour tables to approximate
+a TV. Analogue colours and edge effects remain estimates. The RGB intro samples differed
+in 214 bytes. The entire 12-byte × 33-row planet rectangle matched
+PHAZES frame 0 in DOS and frame 3 in SDL (STARA 0xd010 + 512 × frame).
+The input schedules sampled different animation frames. Text pages also
+differ in unused memory beyond the visible 4,000 bytes.
+
+SF2 starts R2 with the selected command line. Its CGA path sets BIOS
+modes 4 then 5 and uses the EGA asset set. On resume R2 switches back to
+the saved driver. SDL reads MONITOR from STAR2A at 76800 + 0x59fe − 0x3a48
+before asset loading (3 CGA, 5 EGA, 6 VGA). This keeps the startup and
+restored drivers consistent without modifying either disk. The original
+save profile strings identify the compatible runtime and remain unchanged.
+The EGA implementation covers the graphics controller operations observed
+in R2. CGA can still be drawing the first step if the second key arrives
+early. The comparison spaces the steps one second apart.
+
+All six alternate paths also reached the countdown in disposable preflight
+runs. Both SF2 flights saved and the SF1 flights exited through Game Options.
+Full manual endgame and DOS transfer coverage remains on SF1 EGA and SF2 VGA.

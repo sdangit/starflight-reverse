@@ -2,8 +2,9 @@
 #define SAVES_H
 
 enum { SAVE_A = 256000, SAVE_B = 362496 };
+enum { VIDEO_VGA, VIDEO_EGA, VIDEO_CGA };
 typedef struct {
-    int game, slot, fresh, list, temporary, smoke, dev;
+    int game, slot, fresh, list, temporary, smoke, dev, video;
     const char *directory, *script, *record, *playback;
     long long generation;
 } SaveOptions;

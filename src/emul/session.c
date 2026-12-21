@@ -30,8 +30,16 @@ int SessionPrepare(SaveOptions *o)
     playback = 1;
     int game, credits;
     char end;
-    if (!advance() || sscanf(line,"SFR1 %1d %2d %18lld %1d%c",&game,&o->slot,
-                            &o->generation,&credits,&end) != 5 || end != '\n' ||
+    if (!advance()) return 0;
+    // SFR1 predates alternate SF2 drivers. SFR2 records the PSP choice.
+    int modern = !strncmp(line,"SFR2 ",5);
+    if (modern ? (o->game != 2 ||
+                  sscanf(line,"SFR2 %1d %2d %18lld %1d %1d%c",&game,&o->slot,
+                         &o->generation,&credits,&o->video,&end) != 6 || o->video > VIDEO_CGA)
+               : sscanf(line,"SFR1 %1d %2d %18lld %1d%c",&game,&o->slot,
+                         &o->generation,&credits,&end) != 5) return 0;
+    if (!modern) o->video = VIDEO_VGA;
+    if (end != '\n' ||
         game != o->game || o->slot < 1 || o->generation < 0 || credits > 2) {
         fprintf(stderr,"Invalid recording or wrong game.\n");
         return 0;
@@ -81,7 +89,10 @@ int SessionBegin(const SaveOptions *o, const unsigned char *a, const unsigned ch
         stream = fopen(o->record,"wx");
         if (!stream) { perror(o->record); return 0; }
         char header[96];
-        snprintf(header,sizeof header,"SFR1 %d %d %lld %d\n",o->game,o->slot,SaveGeneration(),o->dev ? 2 : 1);
+        if (o->video)
+            snprintf(header,sizeof header,"SFR2 %d %d %lld %d %d\n",o->game,o->slot,
+                     SaveGeneration(),o->dev ? 2 : 1,o->video);
+        else snprintf(header,sizeof header,"SFR1 %d %d %lld %d\n",o->game,o->slot,SaveGeneration(),o->dev ? 2 : 1);
         emit(header);
         GraphicsObserveInput(input);
     }

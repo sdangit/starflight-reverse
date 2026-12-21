@@ -13,28 +13,43 @@ make sdl
 | Target | Run | Required files |
 | --- | --- | --- |
 | `make emulatesdl1` (also `make emulatesdl`) | `./dist/sdl/sf1/emulatesdl` | STARFLT.COM, STARA.COM and STARB.COM in `starflt1-in/` |
-| `make emulatesdl2` | `./dist/sdl/sf2/emulatesdl` | STARFLT2.COM, STAR2A.COM and STAR2B.COM in `starflt2-in/`, plus VGA assets below |
+| `make emulatesdl2` | `./dist/sdl/sf2/emulatesdl` | STARFLT2.COM, STAR2A.COM and STAR2B.COM in `starflt2-in/`, plus driver assets below |
 
 **Both SDL games now save to versioned slots.** Launch normally to
 continue slot 1. New games start with 12,000 credits in SF1 or 25,000 in SF2.
 Loading preserves your actual balance. The original game files stay
 read-only. Closing the window discards changes since the last in-game save.
 
-SF1 uses the project's Forth interpreter and only needs SDL2. Choose 5
-for EGA and press Return. Press a key to advance each intro screen.
+SF1 uses the project's Forth interpreter and only needs SDL2. Choose
+1 for black and white, 2 for RGB, 3 for composite, 4 for Hercules or
+5 for EGA and press Return. Composite colours are approximate. Press
+a key to advance each intro screen.
 Press Escape at the starport or in the docked cockpit to open Game
 Options. Allow a few seconds for the original screen conversion. Press
-2 to resume or 9 to end the session. Option 1 saves
+3 to change display mode, 2 to resume or 9 to end the session. Option 1 saves
 and exits after acknowledgement. Allow time for the guest to reload
 and restore the screen on the next launch.
 
 SF2 runs the original 16-bit program and R2 graphics driver using Unicorn
-with SDL2 video, input and PC speaker output. VGA is selected automatically.
-Provide `R2.OVL`, `ANIM.RAW`, `PORT.RAW`, `STRPICS.RAW`, `CPICS.VGA`,
-`ENDPIC.VGA`, `SPLSH.VGA`, `STARS.VGA` and `TRPICS.VGA`. The loader
-looks for each asset in `starflt2-in/`, then `gog/`, `exodos/` and `tdc/`
-under it. Use the [reference versions](docs/starflight2-versions.md).
-The DOS services and timing model cover a limited set of tests so far.
+with SDL2 video, input and PC speaker output. New games default to VGA.
+Use `--video ega` or `--video cga` to select an alternate driver. Resuming
+uses the driver in the save. Try either mode without touching your slots.
+
+```sh
+./dist/sdl/sf2/emulatesdl --no-save --video ega
+./dist/sdl/sf2/emulatesdl --no-save --video cga
+```
+
+| SF2 driver | Required assets |
+| --- | --- |
+| All | `R2.OVL`, `ANIM.RAW`, `PORT.RAW`, `STRPICS.RAW` |
+| VGA | `CPICS.VGA`, `ENDPIC.VGA`, `SPLSH.VGA`, `STARS.VGA`, `TRPICS.VGA` |
+| EGA and CGA | `CPICS.EGA`, `ENDBOT.EGA`, `ENDTOP.EGA`, `SPLSHBOT.EGA`, `SPLSHTOP.EGA`, `STARS.EGA`, `TRPICS.EGA` |
+
+The loader searches `starflt2-in/`, then its `gog/`, `exodos/` and `tdc/`
+subdirectories. The installed TDC copy contains the extra EGA files.
+See [reference versions](docs/starflight2-versions.md) and
+[display checks and limitations](docs/sdl-field-tests.md#alternate-display-modes).
 
 In SF2 press Escape, then 1 for Save & Resume or 2 for Save & Quit.
 Option 3 resumes and 7 exits without saving. A combat death exits to
@@ -86,7 +101,7 @@ Close DOS and back up the destination game directory. Check the executable
 with `shasum -a 256 STARFLT.COM` or `shasum -a 256 STARFLT2.COM` against
 the printed digest. Use a matching writable installation. Replace both
 STARA.COM and STARB.COM for SF1 or STAR2A.COM and STAR2B.COM for SF2.
-Start STARFLT.COM or STARFLT2 VGA directly. Avoid launchers that reset
+Start STARFLT.COM or STARFLT2 with the saved driver (VGA, EGA or CGA). Avoid launchers that reset
 the working pair or restore an older SF2 LASTSAVE archive. Keep these
 exports private since they contain game data. DOS updates its own pair
 independently of the SDL slot.

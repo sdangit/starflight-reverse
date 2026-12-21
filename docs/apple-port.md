@@ -34,7 +34,7 @@ how much of the original execution timing the interpreter needs to model.
 - Both games have [one-millisecond schedulers](implementation-plan.md#first-portable-execution-step)
   and share a [48 kHz mixer](../src/emul/guest_audio.h). Native hosts
   still need to supply input, pacing and audio buffering.
-- Starflight 2 now has a [VGA SDL runner](../src/emul/sf2.c). It executes
+- Starflight 2 now has an [SDL runner](../src/emul/sf2.c). It executes
   the original Forth program and R2.OVL with Unicorn, using a small DOS
   file layer and guest timer interrupts. This validates a second reference
   approach on macOS. A shared Apple core remains a separate decision.
@@ -95,26 +95,24 @@ from the reference signal.
 ### Remastered mode
 
 Keep the guest video mode independent of the [presentation switch](remaster.md).
-A running EGA session can switch between original and high-resolution
+The planned native app should allow a running EGA session to switch between original and high-resolution
 artwork without changing drivers, reloading the save or restarting audio.
 
 ### Starflight 1 display selection
 
-Use **5. EGA** for reference testing. The SDL interpreter now implements
-`.RUNBIT` at 0xf220. In headless runs of `tests/sf1.keys` with the first
-key varied from 1 to 5, all five choices reached the starport and moved
-two steps. Choices 1–4 loaded CGA with distinct MONITOR values and
-?EGA false. They produced identical framebuffer fingerprints at 12.5
-and 14.5 seconds. EGA differed at both checkpoints. These samples
-do not establish faithful monitor emulation or later gameplay support.
+Use **5. EGA** for the primary reference. All five choices have separate
+SDL presentations. Black and white, RGB and composite share packed CGA
+memory. Hercules uses a 720 × 348 frame with the playfield centered.
+The [display tests](sdl-field-tests.md#alternate-display-modes) cover
+screen copies, walking and save restoration.
 
 The [game's menu](../starflt1-out/overlays/GAME-OV.c#L2652) selects code,
 [color maps](../starflt1-out/starflt.c#L21883), [buffer layouts](../starflt1-out/starflt.c#L25602)
 and [display waits](../starflt1-out/starflt.c#L20622). Its EGA selection sets
 MONITOR to 3 and ?EGA to true. Composite uses 3 with ?EGA false. The
-[SDL frontend](../src/emul/graphics.c#L354) presents one software framebuffer
-in a 640 × 480 window. It distinguishes text and graphics and has no five-way
-monitor emulation.
+[SDL frontend](../src/emul/graphics.c) presents one software framebuffer
+in a 640 × 480 window. Use each frame’s width, height and stride when
+presenting it in the native app.
 
 For the native app, default to EGA through the game's own initialization
 and hide the hardware prompt in normal startup. Keep the original selector

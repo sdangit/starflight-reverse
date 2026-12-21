@@ -188,8 +188,11 @@ by Git and can include character names and other text entered in the game.
 The SFR1 header identifies the game, slot, initial generation (zero for
 a new game) and credit policy. Value 1 preserves the mounted balance,
 2 applies `--dev` even on resume and legacy 0 applies the bonus only
-on a fresh start. The next row fingerprints the
-mounted disk pair. Each translated key event has its original guest
+on a fresh start. SF2 EGA and CGA recordings use SFR2, which appends
+the driver's number (1 for EGA, 2 for CGA). Playback selects it before
+loading assets. SF1 records the original menu input. Old SF1 recordings
+made before packed video support may diverge in modes 1 through 4.
+The next row fingerprints the mounted disk pair. Each translated key event has its original guest
 millisecond. Negative arrow codes release a direction, zero cancels
 pending keys on focus loss, and −1 closes the window. Equal timestamps
 are processed in arrival order. Each second records fingerprints of

@@ -41,9 +41,66 @@ static unsigned char *hiddenPixel(int x, int y)
 }
 static uint32_t *pixels;
 
+// SF1 stores two logical pixels per byte. Display lists and LCMOVE
+// access the same memory as the drawing primitives, including during
+// screen saves. The hidden page is linear, bottom row first.
+static unsigned monitor;
+static unsigned char *packedMemory;
+
+void GraphicsPacked(unsigned mode, unsigned char *memory)
+{
+    monitor = mode;
+    packedMemory = memory;
+}
+
+static unsigned char *packedByte(unsigned x, unsigned y)
+{
+    if (hiddenSegment)
+        return packedMemory + ((16*hiddenSegment + y*80 + x/2) & 0xfffff);
+    if (monitor == 4) {
+        unsigned row = 273-y;
+        return packedMemory + 0xb0000 + (row%4)*8192 + row/4*90 + 5 + x/2;
+    }
+    unsigned row = 199-y;
+    return packedMemory + 0xb8000 + (row%2)*8192 + row/2*80 + x/2;
+}
+
+static void scanPacked(void)
+{
+    // Match the game's 4FBB and 4FCD tables for steady composite hues.
+    // Decode one four-dot carrier period around each dot, preserving
+    // phase across pixel boundaries. This approximates colour fringing.
+    static const unsigned composite[16] = {0,2,1,9,4,8,5,11,6,10,7,3,6,14,12,15};
+    static const unsigned rgb[4] = {0,3,5,7};
+    unsigned herc = monitor == 4;
+    unsigned width = herc ? 720 : 640;
+    for (unsigned y=0; y<(herc ? 348 : 200); y++) {
+        const unsigned char *src = packedMemory + (herc ? 0xb0000 + y%4*8192 + y/4*90
+                                                        : 0xb8000 + y%2*8192 + y/2*80);
+        uint32_t *dst = pixels + (herc ? y : 2*y)*width;
+        for (unsigned x=0; x<width; x++) {
+            unsigned b = src[x/8];
+            if (monitor == 2) dst[x] = colortable[rgb[(b>>(6-(x&6)))&3]];
+            else if (monitor == 3) {
+                unsigned pattern = 0;
+                for (unsigned k=0; k<4; k++) {
+                    unsigned dot = x+k-1;
+                    if (dot < width && (src[dot/8] & (128>>(dot%8))))
+                        pattern |= 8>>(dot%4);
+                }
+                dst[x] = colortable[composite[pattern]];
+            }
+            else dst[x] = b & (128>>(x&7)) ? colortable[herc ? 15 : 7] : 0;
+        }
+        if (!herc) memcpy(dst+width,dst,width*sizeof(*dst));
+    }
+}
+
 GuestFrame GraphicsFrame(void)
 {
     if (!pixels) return (GuestFrame){0};
+    if (monitor) scanPacked();
+    if (monitor == 4) return (GuestFrame){pixels,720,348,720*sizeof(*pixels)};
     return (GuestFrame){pixels, WIDTH, graphicsMode ? GAME_HEIGHT * 2 : 200,
                         WIDTH * sizeof(*pixels)};
 }
@@ -334,7 +391,7 @@ int GraphicsInit(void)
 #ifdef SDL
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) goto failed;
 #ifdef STARFLT2
-    const char *title = "Starflight 2 (VGA)";
+    const char *title = "Starflight 2";
 #else
     const char *title = "Starflight 1";
 #endif
@@ -344,7 +401,7 @@ int GraphicsInit(void)
     renderer = SDL_CreateRenderer(window, -1, 0);
     if (!renderer) goto failed;
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC,
-                                WIDTH, HEIGHT);
+                                720, HEIGHT);
     if (!texture) goto failed;
 #endif
     pixels = malloc(WIDTH * HEIGHT * sizeof(uint32_t));
@@ -366,6 +423,7 @@ failed:
 #ifdef SDL
 unsigned GraphicsFingerprint(void)
 {
+    if (monitor) scanPacked();
     return ReplayHash(pixels, WIDTH * HEIGHT * sizeof(*pixels));
 }
 #endif
@@ -393,7 +451,7 @@ void GraphicsDeferPresentation(void) { deferPresentation = 1; }
 
 int GraphicsPresentFrame(void)
 {
-    if (!dirty) return 0;
+    if (!dirty && !monitor) return 0;
     GuestFrame frame = GraphicsFrame();
     SDL_Rect source = {0, 0, frame.width, frame.height};
     if (SDL_UpdateTexture(texture,&source,frame.pixels,frame.bytesPerRow) ||
@@ -459,6 +517,7 @@ void GraphicsMode(int mode)
     drawingView = pendingPlots = 0;
     hiddenSegment = 0;
     memset(pages, 0, sizeof pages);
+    GraphicsPacked(0,NULL);
     graphicsMode = mode;
     GraphicsClear(0);
 }
@@ -481,6 +540,13 @@ void GraphicsClearBuffer(int color)
         memset(view, color & 15, sizeof view);
         return;
     }
+    if (monitor) {
+        if (!hiddenSegment) memset(packedMemory + (monitor == 4 ? 0xb0000 : 0xb8000),
+                                   color, monitor == 4 ? 32768 : 16384);
+        else for (int y=0; y<200; y++)
+            for (int x=0; x<160; x+=2) *packedByte(x,y) = color;
+        return;
+    }
     if (hiddenSegment)
     {
         for (unsigned i = 0; i < 0x2000; i++)
@@ -501,6 +567,7 @@ int GraphicsReadPixel(int x, int y)
     if ((unsigned)x >= GAME_WIDTH || (unsigned)y >= GAME_HEIGHT) return 0;
     if (drawingView)
         return x < VIEW_WIDTH && y < VIEW_HEIGHT ? view[y][x] : 0;
+    if (monitor) return (*packedByte(x,y) >> ((x&1) ? 0 : 4)) & 15;
     if (hiddenSegment) return *hiddenPixel(x,y);
     uint32_t pixel = pixels[(GAME_HEIGHT - 1 - y) * 2 * WIDTH + x * 4];
     for (int i = 0; i < 16; i++)
@@ -515,6 +582,13 @@ static void plot(int x, int y, int color, int xormode)
     {
         if (x < VIEW_WIDTH && y < VIEW_HEIGHT)
             view[y][x] = (color & 15) ^ (xormode ? view[y][x] : 0);
+        return;
+    }
+    if (monitor) {
+        unsigned char *pixel = packedByte(x,y);
+        unsigned shift = (x&1) ? 0 : 4;
+        if (!xormode) *pixel &= ~(15 << shift);
+        *pixel ^= (color&15) << shift;
         return;
     }
     if (hiddenSegment)
@@ -625,11 +699,11 @@ void GraphicsCopyBlock(int left, int top, int right, int bottom, int dstX, int d
         int y = dstY > top ? top - i : bottom + i;
         int target = y + dstY - top;
         if ((unsigned)y >= GAME_HEIGHT || (unsigned)target >= GAME_HEIGHT) continue;
-        if (hiddenSegment)
+        if (hiddenSegment || monitor)
         {
             unsigned char line[GAME_WIDTH];
-            for (int j = 0; j < width; j++) line[j] = *hiddenPixel(left+j,y);
-            for (int j = 0; j < width; j++) *hiddenPixel(dstX+j,target) = line[j];
+            for (int j = 0; j < width; j++) line[j] = GraphicsReadPixel(left+j,y);
+            for (int j = 0; j < width; j++) GraphicsPixel(dstX+j,target,line[j]);
             continue;
         }
         for (int row = 0; row < 2; row++)
@@ -873,6 +947,22 @@ void GraphicsVGA(const unsigned char *screen, const unsigned char *dac, int mode
             uint32_t *row = pixels + 2*y*WIDTH;
             for (int x=0; x<320; x++)
                 row[2*x] = row[2*x+1] = colors[*screen++];
+            memcpy(row+WIDTH,row,WIDTH*sizeof(*pixels));
+        }
+    } else if (mode == 0x0d || mode == 4 || mode == 5) {
+        for (unsigned y=0; y<200; y++) {
+            uint32_t *row = pixels + 2*y*WIDTH;
+            for (unsigned x=0; x<320; x++) {
+                unsigned index = 0;
+                if (mode == 0x0d) {
+                    for (unsigned p=0; p<4; p++)
+                        if (screen[p*65536+y*40+x/8] & (128>>(x%8))) index |= 1<<p;
+                } else {
+                    unsigned b = screen[(y%2)*8192+y/2*80+x/4];
+                    index = dac[(b>>(6-2*(x%4)))&3];
+                }
+                row[2*x] = row[2*x+1] = colortable[index];
+            }
             memcpy(row+WIDTH,row,WIDTH*sizeof(*pixels));
         }
     } else {

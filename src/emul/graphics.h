@@ -34,7 +34,8 @@ GuestFrame GraphicsFrame(void);
     void GraphicsWait();
     void GraphicsQuit();
 
-    void GraphicsMode(int mode); // 0 = text, 1 = ega graphics
+    void GraphicsMode(int mode); // 0 = text, 1 = graphics
+    void GraphicsPacked(unsigned monitor, unsigned char *memory);
     void GraphicsClear(int color);
     void GraphicsClearBuffer(int color);
     void GraphicsHiddenPage(unsigned segment);

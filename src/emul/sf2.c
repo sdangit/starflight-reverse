@@ -250,7 +250,7 @@ enum
     DISK_A,
     DISK_B,
     FIRST_ASSET,
-    FIRST_SAVE = 12
+    FIRST_SAVE = 19
 };
 static File files[] = {{"STARFLT2.COM", 54512},
                        {"STAR2A.COM", 256000},
@@ -264,16 +264,24 @@ static File files[] = {{"STARFLT2.COM", 54512},
                        {"STARS.VGA", 2799},
                        {"STRPICS.RAW", 220100},
                        {"TRPICS.VGA", 58900},
+                       {"CPICS.EGA", 121142},
+                       {"ENDBOT.EGA", 16013},
+                       {"ENDTOP.EGA", 16013},
+                       {"SPLSHBOT.EGA", 16013},
+                       {"SPLSHTOP.EGA", 16013},
+                       {"STARS.EGA", 2767},
+                       {"TRPICS.EGA", 58900},
                        [FIRST_SAVE] = {"LASTSAVE.SVA", 0},
                        {"LASTSAVE.SVB", 0}};
 
-static int load_files(void)
+static int load_files(unsigned first, unsigned end, int video)
 {
     const char *dirs[] = {"starflt2-in", "starflt2-in/gog", "starflt2-in/exodos",
                           "starflt2-in/tdc"};
-    for (unsigned i = 0; files[i].size; i++)
+    for (unsigned i = first; i < end; i++)
     {
         File *f = &files[i];
+        if (strstr(f->name,video == VIDEO_VGA ? ".EGA" : ".VGA")) continue;
         char path[256];
         FILE *fp = NULL;
         for (unsigned j = 0; j < (i < FIRST_ASSET ? 1 : SDL_arraysize(dirs)); j++)
@@ -339,7 +347,7 @@ static File *lookup(unsigned fcb)
     return NULL;
 }
 
-// Only the subset used by the supplied VGA build. File requests outside
+// Only the subset used by the supplied drivers. File requests outside
 // the fixed table cannot read or write host paths.
 static int copying, copied_a;
 static void dos(void)
@@ -390,7 +398,7 @@ static void dos(void)
         for (unsigned i = FIRST_ASSET; i < FIRST_SAVE && R(AL) == 3; i++)
         {
             File *file = files + i;
-            if (!strncasecmp((char *)ram + f, file->name, strlen(file->name) + 1))
+            if (file->data && !strncasecmp((char *)ram + f, file->name, strlen(file->name) + 1))
             {
                 if (!strcmp(file->name, "PORT.RAW")) saw_port = 1;
                 ReplayLog("load %s %04x", file->name, segment);
@@ -650,6 +658,42 @@ static void scroll_text(void)
     }
 }
 
+// R2 uses word OUTs to the sequencer and graphics controller. Each
+// aperture read loads all four latches, even on a single-plane read.
+static struct {
+    unsigned char plane[4][65536], latch[4], gc[9], mask;
+} ega;
+static unsigned char cga[4];
+
+static void ega_access(uc_engine *uc, uc_mem_type type, uint64_t address,
+                       int size, int64_t value, void *unused)
+{
+    if (mode != 0x0d) return;
+    for (int i = 0; i < size && address+i < 0xb0000; i++) {
+        unsigned offset = address+i-0xa0000;
+        if (type == UC_MEM_READ) {
+            for (int p = 0; p < 4; p++) ega.latch[p] = ega.plane[p][offset];
+            ram[address+i] = ega.latch[ega.gc[4]&3];
+            continue;
+        }
+        unsigned byte = (uint64_t)value >> (8*i) & 255;
+        unsigned op = ega.gc[5]&3, bits = ega.gc[8];
+        for (int p = 0; p < 4; p++) {
+            if (!(ega.mask & (1<<p))) continue;
+            unsigned old = ega.latch[p], data = byte;
+            if (op == 1) { ega.plane[p][offset] = old; continue; }
+            if (op == 2) data = byte & (1<<p) ? 255 : 0;
+            else if (ega.gc[1] & (1<<p)) data = ega.gc[0] & (1<<p) ? 255 : 0;
+            switch (ega.gc[3]&24) {
+            case 8: data &= old; break;
+            case 16: data |= old; break;
+            case 24: data ^= old; break;
+            }
+            ega.plane[p][offset] = (data & bits) | (old & ~bits);
+        }
+    }
+}
+
 static void interrupt(uc_engine *uc, uint32_t n, void *unused)
 {
     switch (n)
@@ -661,11 +705,30 @@ static void interrupt(uc_engine *uc, uint32_t n, void *unused)
             mode = R(AL) & 127;
             if (trace) fprintf(stderr, "mode %x\n", mode);
             ram[0x449] = mode;
-            GraphicsMode(mode == 0x13);
+            GraphicsMode(mode != 3);
+            if (mode == 0x0d) {
+                memset(&ega,0,sizeof ega);
+                ega.mask = 15;
+                ega.gc[8] = 255;
+            }
+            if (mode == 4 || mode == 5) {
+                memset(ram+0xb8000,0,16384);
+                cga[0]=0; cga[1]=3; cga[2]=mode == 5 ? 4 : 5; cga[3]=7;
+            }
             memset(ram + 0xa0000, 0, 64000);
             return;
+        case 0xb:
+            if (!R(BH)) {
+                cga[0] = R(BL)&15;
+                for (unsigned i=1; i<4; i++)
+                    cga[i] = (cga[i]&7) | ((R(BL)&16)>>1);
+            } else if (mode == 4) {
+                for (unsigned i=1; i<4; i++)
+                    cga[i] = (cga[i]&8) | (2*i + (R(BL)&1));
+            }
+            return;
         case 0xf:
-            W(AX, (mode == 0x13 ? 0x2800 : 0x5000) | mode);
+            W(AX, (mode != 3 ? 0x2800 : 0x5000) | mode);
             W(BH, 0);
             return;
         case 0x1a:
@@ -717,6 +780,10 @@ static void interrupt(uc_engine *uc, uint32_t n, void *unused)
             W(EFLAGS, R(EFLAGS) & ~64u);
             if (!peek)
             {
+                if (replaying && getenv("SF_VGA_TRACE") && mode == 0x0d)
+                    for (int p=0; p<4; p++) ReplayLog("ega-before-key %08x",ReplayHash(ega.plane[p],8000));
+                if (replaying && getenv("SF_VGA_TRACE") && (mode == 4 || mode == 5))
+                    ReplayLog("cga-before-key %08x",ReplayHash(ram+0xb8000,16384));
                 if (replaying && mode == 0x13 && getenv("SF_VGA_TRACE")) {
                     ReplayLog("vga-before-key %08x", ReplayHash(ram+0xa0000, 64000));
                     ReplayLog("panel %04x button=%u", word(BASE+0x5e32), word(BASE+0x5d3d));
@@ -761,6 +828,12 @@ static uint32_t port_in(uc_engine *uc, uint32_t port, int size, void *unused)
 static void port_out(uc_engine *uc, uint32_t port, int size, uint32_t val, void *unused)
 {
     static int high;
+    if (mode == 0x0d && (port == 0x3ce || port == 0x3c4) && size == 2) {
+        unsigned reg = val & 255;
+        if (port == 0x3ce && reg < sizeof ega.gc) ega.gc[reg] = val >> 8;
+        if (port == 0x3c4 && reg == 2) ega.mask = (val >> 8) & 15;
+        return;
+    }
     switch (port)
     {
     case 0x3c8:
@@ -830,11 +903,24 @@ int main(int argc, char **argv)
     if (!SaveArguments(&opts,2,argc,argv) || !SessionPrepare(&opts) || (opts.script && !ReplayOpen(opts.script))) return 2;
     int smoke = opts.smoke;
     trace = getenv("SF_TRACE") != NULL;
-    ReplayLog("profile sf2 VGA ram=%u step_ms=1 instructions=%u", RAM_SIZE, SF2_INSTRUCTIONS_PER_MS);
     int success = 0, video = 0;
-    if (!load_files()) goto cleanup;
+    if (!load_files(PROGRAM,FIRST_ASSET,opts.video)) goto cleanup;
     if (!SaveMount(&opts,files[PROGRAM].data,files[DISK_A].data,files[DISK_B].data)) goto cleanup;
     if (opts.list) { success = 1; goto cleanup; }
+    // R2 reverts to the saved driver during (RESTORE). Select matching
+    // assets before opening the window, even on a default launch.
+    const unsigned char *a = files[DISK_A].data;
+    if (a[4088] == 1) {
+        const unsigned offset = 76800 + 0x59fe - 0x3a48; // saved DS MONITOR
+        unsigned saved = a[offset] | a[offset+1]<<8;
+        if (saved == 3) opts.video = VIDEO_CGA;
+        else if (saved == 5) opts.video = VIDEO_EGA;
+        else if (saved == 6) opts.video = VIDEO_VGA;
+    }
+    const char *driver = opts.video == VIDEO_EGA ? "EGA" : opts.video == VIDEO_CGA ? "CGA" : "VGA";
+    fprintf(stderr,"SF2 %s driver%s\n",driver,a[4088] == 1 ? " (resumed game)" : "");
+    ReplayLog("profile sf2 %s ram=%u step_ms=1 instructions=%u", driver, RAM_SIZE, SF2_INSTRUCTIONS_PER_MS);
+    if (!load_files(FIRST_ASSET,FIRST_SAVE,opts.video)) goto cleanup;
     video = GraphicsInit();
     if (!video) goto cleanup;
     uc_err err = uc_open(UC_ARCH_X86, UC_MODE_16, &cpu);
@@ -852,6 +938,8 @@ int main(int argc, char **argv)
     if (!smoke && !replaying) SaveAttachWindow(GraphicsWindow());
     if (!smoke && !opts.playback) SpeakerInit(256);
     uc_hook hook;
+    if (opts.video == VIDEO_EGA)
+        check(uc_hook_add(cpu,&hook,UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE,ega_access,NULL,0xa0000,0xaffff));
     install_divisions();
     if (replaying && (!opts.temporary || files[DISK_A].data[4088] == 1))
         check(uc_hook_add(cpu, &hook, UC_HOOK_CODE, resume_probe, NULL, BASE+0xec73, BASE+0xec73));
@@ -891,7 +979,7 @@ int main(int argc, char **argv)
     memcpy(ram + BASE + 256, files[PROGRAM].data, files[PROGRAM].size);
     store(BASE, 0x20cd);
     store(BASE + 2, 0xa000);
-    memcpy(ram + BASE + 128, "\004 VGA\r", 6);
+    snprintf((char *)ram + BASE + 128,7,"\004 %s\r",driver);
     store(0x413, 640);
     store(0x44a, 80);
     ram[0x449] = 3;
@@ -958,7 +1046,9 @@ int main(int argc, char **argv)
             logged_text = 1;
         }
         if (guest.milliseconds % 20 == 0)
-            GraphicsVGA(ram + (mode == 0x13 ? 0xa0000 : 0xb8000), palette, mode);
+            GraphicsVGA(mode == 0x0d ? (const unsigned char *)ega.plane :
+                        ram + (mode == 0x13 ? 0xa0000 : 0xb8000),
+                        mode == 4 || mode == 5 ? cga : palette, mode);
         if (trace && guest.milliseconds % 1000 == 0)
             fprintf(stderr, "%u %04x:%04x SI=%04x SP=%04x\n", guest.milliseconds, R(CS), R(IP), R(SI),
                     R(SP));

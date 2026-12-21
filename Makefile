@@ -290,3 +290,7 @@ build/test-endgame: tests/endgame.c build/endgame-step.o build/sdl/sf1/emul/emul
 .PHONY: test-sessions
 test-sessions: sdl $(RECORDERS)
 	python3 -B tests/sessions.py
+
+.PHONY: test-video-modes
+test-video-modes: sdl test-graphics build/test-record2
+	python3 -B tests/video_modes.py

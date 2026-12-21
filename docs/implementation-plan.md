@@ -3,8 +3,8 @@
 **Both SDL reference builds have reached the endgame in manual play.**
 For each game, the player also resumed an exported SDL save in DOS and
 triggered the ending there. These checks cover the tested routes and
-editions. Alternate displays remain a separate milestone before native work.
- Use the
+editions. The [alternate display tests](sdl-field-tests.md#alternate-display-modes)
+cover shorter routes. Use the
 [verified starting images](start-and-resume.md) and preserve every byte
 of private working files. This lets us start without proving every
 possible write. Keep editable native world saves, general DOS import
@@ -37,10 +37,10 @@ queueing and device startup. The mixer and scheduler tests run without
 SDL, Unicorn or game files using `make test-step test-guest-audio`.
 
 Both SDL builds now use [GraphicsFrame](../src/emul/graphics.h). It
-borrows the visible 640×200 text or 640×400 graphics rows from the
+borrows 640×200 text, 640×400 graphics or 720×348 Hercules rows from the
 emulation thread. The packed 32-bit pixels have an unused high byte.
 Use opaque output for Metal and copy the rows before asynchronous use.
-Display both modes at 4:3. The replay fingerprint still covers the full
+Display each mode at 4:3. The replay fingerprint still covers the full
 backing buffer, including the hidden rows. Indexed pixels and palette
 events are separate future work.
 

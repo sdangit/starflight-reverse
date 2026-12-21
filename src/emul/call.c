@@ -937,7 +937,7 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             break;
         }
 
-        case 0x8A2D: // calculate memory offset for given coordinates. Interleaved. Maybe CGA?
+        case 0x8A2D: // calculate memory offset for given coordinates. Interleaved CGA rows.
         {
             unsigned short ax = Pop() >> 1;
             bx = 199 - Pop();
@@ -962,6 +962,11 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
                 return INPUT;
             }
 #ifdef SDL
+            if (replaying && getenv("SF_VIDEO_TRACE") && !Read8(0x5da3)) {
+                int herc = Read16(0x584a) == 4;
+                ReplayLog("packed-before-key %08x",ReplayHash(m+(herc ? 0xb0000 : 0xb8000),
+                                                               herc ? 32768 : 16384));
+            }
             ReplayLog("consume %u", inputbuffer[0]);
 #endif
             Push(inputbuffer[0]);
@@ -2142,6 +2147,7 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
                 GraphicsPortWrite(0x3cf, 15);
             }
             GraphicsMode(1);
+            if (!Read8(0x5da3)) GraphicsPacked(Read16(0x584a),m);
         break;
 
         case 0x8DF0: // set text mode
@@ -2581,7 +2587,7 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             bx = Pop();
             Write16(bx, Pop());
             if (bx == 0x5648) // BUF-SEG is shared by >DISPLAY, >HIDDEN and >MAINVIEW.
-                GraphicsHiddenPage(Read8(0x5da3) && Read16(bx) == Read16(0x55d8)
+                GraphicsHiddenPage(Read16(bx) == Read16(0x55d8)
                                    ? Read16(bx) : 0);
             if (bx == 0x563a) // YTABL selects VYTABLE or YTABLE
                 GraphicsSelectView(Read16(bx) == 0x66a4);

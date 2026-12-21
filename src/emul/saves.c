@@ -79,7 +79,7 @@ static int valid(const Byte *a, const Byte *b)
 int SaveArguments(SaveOptions *o, int g, int argc, char **argv)
 {
     *o = (SaveOptions){.game=g, .slot=1};
-    int standard = 0;
+    int standard = 0, selectedVideo = 0;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (!strcmp(arg, "--new")) o->fresh = 1;
@@ -89,6 +89,15 @@ int SaveArguments(SaveOptions *o, int g, int argc, char **argv)
         else if (!strcmp(arg, "--no-save")) o->temporary = 1;
         else if (g == 2 && !strcmp(arg, "--smoke") && argc == 2) o->smoke = 1;
         else if (i+1 == argc) goto usage;
+        else if (g == 2 && !strcmp(arg, "--video")) {
+            if (selectedVideo) goto usage;
+            selectedVideo = 1;
+            const char *mode = argv[++i];
+            if (!SDL_strcasecmp(mode,"ega")) o->video = VIDEO_EGA;
+            else if (!SDL_strcasecmp(mode,"cga")) o->video = VIDEO_CGA;
+            else if (!SDL_strcasecmp(mode,"vga")) o->video = VIDEO_VGA;
+            else goto usage;
+        }
         else if (!strcmp(arg, "--save-dir")) o->directory = argv[++i];
         else if (!strcmp(arg, "--record")) o->record = argv[++i];
         else if (!strcmp(arg, "--playback")) o->playback = argv[++i];
@@ -105,7 +114,8 @@ int SaveArguments(SaveOptions *o, int g, int argc, char **argv)
         } else goto usage;
     }
     if (o->smoke || (o->script && !o->directory)) o->temporary = 1;
-    if ((o->dev && (standard || o->list)) ||
+    if ((selectedVideo && (o->list || o->playback)) ||
+        (o->dev && (standard || o->list)) ||
         (o->playback && (o->record || o->slot != 1 || o->fresh || standard || o->dev ||
                          o->generation || o->temporary)) ||
         ((o->record || o->playback) && (o->script || o->list || o->smoke)) ||
@@ -115,7 +125,7 @@ int SaveArguments(SaveOptions *o, int g, int argc, char **argv)
     return 1;
 usage:
     fprintf(stderr, "Usage: %s [--slot 1..99] [--new | --generation N | --list-saves | --no-save]"
-                    " [--dev] [--save-dir DIR] [--replay FILE | --record FILE | --playback FILE]%s\n", argv[0], g == 2 ? " or --smoke" : "");
+                    " [--dev] [--save-dir DIR] [--replay FILE | --record FILE | --playback FILE]%s\n", argv[0], g == 2 ? " [--video vga|ega|cga] or --smoke" : "");
     return 0;
 }
 
