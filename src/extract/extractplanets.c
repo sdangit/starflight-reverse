@@ -131,8 +131,7 @@ void DrawContour(int idx)
 int main()
 {
     InitCPU();
-    InitEmulator();
-    GraphicsInit();
+    if (!InitEmulator() || !GraphicsInit()) return 1;
     EnableInterpreter();
     FillKeyboardBufferString("?EGA ON STARTER\nMOUNTB\n");
     Continue();

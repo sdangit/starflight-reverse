@@ -96,6 +96,19 @@ def inspect(game, a, b):
         if all(0 <= x <= len(port)-4 and u16(port,x) == 0x1d29 for x in variables):
             pairs.append([u16(port,x+2) for x in variables])
     (x, y), = pairs
+    # SF2 CONFIG-OV WE80A counts occupied cargo bays plus both special
+    # pod types. WEB07 reads the class from the second byte of each part.
+    sf2 = {}
+    if game == 2:
+        mask = u16(b, ship + 0x1f)
+        jumps, blastos = b[ship+0x56:ship+0x58]
+        credit = b"Thanks to TSCS for testing"
+        check(overlay.count(credit) == 1, "Unexpected MODGAME credit")
+        sf2 = dict(sf2_ship=hex(ship), sf2_cargo_mask=hex(mask),
+                   sf2_jump=jumps, sf2_blasto=blastos,
+                   sf2_total_pods=bin(mask).count("1") + jumps + blastos,
+                   sf2_classes="/".join(str(b[ship+i] & 7) for i in (0x14,0x1a,0x12,0x1c,0x1e)),
+                   sf2_credit=hex(base + overlay.index(credit)))
     return dict(header_bytes=first, **dict(zip(
         ["time_A","checksum_A","flag_A","time_B","checksum_B","flag_B"],headers)),
         save_nonspace=len(save)-save.count(32), nodes=len(nodes), shared_lists=len(shared),
@@ -104,7 +117,7 @@ def inspect(game, a, b):
         active_box44=boxes.count(44), active_box46=boxes.count(46),
         port_x=x, port_y=y, evaluations=int(b[box45:box45+11] == b"EVALUATIONS"), staging_prefix=stage,
         staging_sha256=sha256(overlay[dest:dest+222]).hexdigest(),
-        instance_sha256=sha256(b[first:end]).hexdigest())
+        instance_sha256=sha256(b[first:end]).hexdigest(), **sf2)
 
 
 def sources(game):
@@ -131,6 +144,6 @@ def sources(game):
 
 if __name__ == "__main__":
     rows = [row for game in (1,2) for row in sources(game)]
-    out = csv.DictWriter(sys.stdout, fieldnames=rows[0], lineterminator="\n")
+    out = csv.DictWriter(sys.stdout, fieldnames=list(dict.fromkeys(k for row in rows for k in row)), lineterminator="\n")
     out.writeheader()
     out.writerows(rows)

@@ -130,8 +130,9 @@ them. Replacing the original DS values on disk would also change the sum.
 ## Can a combat save resume outside combat?
 
 The code supports a continuation inside the task. **No forced exit from
-combat was found in the checked load and menu paths.** Exact mid-combat
-behavior has not been demonstrated.
+combat was found in the checked load and menu paths.** An [SF1 round trip](sdl-field-tests.md)
+resumed active combat with two vessels and accepted movement. Exact
+mid-combat behavior and SF2 combat resumption remain unverified.
 
 1. [SF1 WAR](../starflt1-out/overlays/COMBAT-OV.c#L4124) and
    [SF2 WAR](../starflt2-out/overlays/COMBAT-OV.c#L4750) check context 4.

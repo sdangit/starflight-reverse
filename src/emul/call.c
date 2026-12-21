@@ -1,4 +1,6 @@
+#include "../reference_input.h"
 #include<stdio.h>
+#include<stdint.h>
 #include<stdlib.h>
 #include<string.h>
 
@@ -6,6 +8,9 @@
 #include<sys/time.h>
 
 #include"call.h"
+#include "sf1_stack.h"
+#include "sf1_geometry.h"
+#include "sf1_divide.h"
 #include "disk_trace.h"
 #include"../cpu/cpu.h"
 #include"fract.h"
@@ -14,6 +19,63 @@
 #include"callstack.h"
 #include"findword.h"
 #include"../disasOV/global.h"
+
+#ifdef SDL
+#include "guest_time.h"
+static GuestPit pit;
+static int scheduled;
+static unsigned planetWords;
+
+unsigned Sf1PlanetWords(void) { return planetWords; }
+
+// Only the two ORBIT-OV transitions. Normal rotation, the landing-site
+// selector and the launch countdown keep the regular scheduler budget.
+static void planetPhase(unsigned si, unsigned word)
+{
+    if (Read16(0x55a5) != 0x8186) return;
+    const char *phase;
+    if (si == 0xc3a9 && word == 0xf1b5) {
+        phase = "descent"; planetWords = 34;
+    } else if (si == 0xc3bc && word == 0xf385) {
+        phase = "ascent"; planetWords = 147;
+    } else if (!planetWords) return;
+    else if (si == 0xf20f && word == 0xe725) {
+        phase = "site"; planetWords = 35;
+    } else if (si == 0xf211 && word == 0xeecf) {
+        phase = "approach"; planetWords = 149;
+    } else if (si == 0xf240 && word == 0xf19b) {
+        phase = "landing"; planetWords = 156;
+    } else if (si == 0xf389 && word == 0xf2b2) {
+        phase = "climb"; planetWords = 149;
+    } else if (si == 0xf38b && word == 0xf312) {
+        phase = "globe"; planetWords = 44;
+    } else if ((si == 0xc3ab || si == 0xc3be) && word == 0x83a8) {
+        phase = "complete"; planetWords = 0;
+    } else return;
+    if (replaying) ReplayLog("planet-phase %s",phase);
+}
+
+int Sf1FluxActive(void) { return Read16(0x55a5) == 0x89fc; }
+
+void Sf1Millisecond(void)
+{
+    scheduled = 1;
+    // The intro music handler chains the original INT 1Ch handler.
+    // Start delivering ticks only after (!SET) installs it.
+    static int installed;
+    unsigned vector = Read16Long(0, 0x70);
+    unsigned segment = Read16Long(0, 0x72);
+    if (segment == 0x192 && vector == 0x18e) installed = 1;
+    if (segment == 0 || segment == 0xf000) installed = 0;
+    if (PitMillisecond(&pit) && installed) ClockInterrupt(mem);
+}
+#endif
+
+static void textCells(unsigned seg, unsigned first, unsigned count)
+{
+    if (seg == 0xb800 || seg == 0xb000)
+        GraphicsTextCells(m + 16*seg, first, count);
+}
 
 unsigned int debuglevel = 0;
 
@@ -42,6 +104,8 @@ void FillKeyboardBufferString(char *str)
     }
     inputbuffer[n] = 0;
 }
+
+int KeyboardPending(void) { return inputbuffer[0] != 0; }
 
 void FillKeyboardBufferKey(unsigned short c)
 {
@@ -104,10 +168,11 @@ void PrintCache()
 
 // ------------------------------------------------
 
+int (*Sf1SaveComplete)(const unsigned char *, const unsigned char *);
 unsigned char STARA[256000];
 unsigned char STARB[362496];
 
-void HandleInterrupt()
+static enum RETURNCODE HandleInterrupt(void)
 {
     static int disktransferaddress_segment = -1;
     static int disktransferaddress_offset = -1;
@@ -134,8 +199,8 @@ void HandleInterrupt()
     } else
     if (interrupt == 0x11)
     {
-        // return equipment list ???
-        ax = 0xd426;
+        // BIOS equipment word updated by W8D66
+        ax = Read16Long(0, 0x410);
     } else
     if ((interrupt == 0x21) && ((ax>>8) == 0x0D))
     {
@@ -177,7 +242,7 @@ void HandleInterrupt()
         {
             fprintf(stderr, "Invalid DOS transfer disk=%02x block=%u size=%u DTA=%x\n",
                     disk, block, size, address);
-            exit(1);
+            return ERROR;
         }
         unsigned offset = block * size;
         if ((ax >> 8) == 0x22)
@@ -239,8 +304,8 @@ void HandleInterrupt()
         bx = 0;
     } else
     {
-        fprintf(stderr, "unknown interrupt request\n");
-        exit(1);
+        fprintf(stderr, "Unsupported INT %02x AX=%04x SI=%04x\n", interrupt, ax, regsi);
+        return ERROR;
     }
     Write16(0x16b4, flags); //flags
     Write16(0x16b6, ax);
@@ -250,6 +315,7 @@ void HandleInterrupt()
     Write16(0x16c0, tempdi);
     Write16(0x16c4, ds);
     Write16(0x16c6, es);
+    return OK;
 }
 
 void XCHG(unsigned short *a, unsigned short *b)
@@ -307,45 +373,28 @@ void LXCHG8(unsigned short es, unsigned short bx, unsigned short ax)
 }
 
 
+static int useToolNames;
+
+void EnableToolNames(void)
+{
+    useToolNames = 1;
+}
+
 void Find() // "(FIND)"
 {
-    //Find word in the vocabulary
-    unsigned short bx = Pop(); // first entry in vocabulary
-    unsigned short cx = Pop(); // length and string of entry
-    int n = Read8(cx);
-/*
-    printf("Find: '");
-    for(int i=0; i<n; i++)
-        printf("%c", Read8(cx+1+i));
-    printf("'\n");
-*/
-
-// ------------------------------------
-// Implementation on our own vocabulary
-// ------------------------------------
-
-    if (n == 0)
-    {
-        Push(0x253e);
-        Push(0xC0);
-        Push(1);
-        return;
+    unsigned short bx = Pop(); // first name field in the live vocabulary
+    unsigned short cx = Pop(); // counted search string
+    if (useToolNames) {
+        // The patched developer prompt uses aliases for stripped names.
+        int n = Read8(cx);
+        int word = n ? FindWordByName((char*)&mem[cx+1], n) : 0x253e;
+        if (word) {
+            Push(word);
+            Push(n ? 0x80 + n : 0xc0);
+            Push(1);
+            return;
+        }
     }
-    int word = FindWordByName((char*)&mem[cx+1], n);
-    //printf("Found 0x%04x\n", word);
-    if (word == 0x0)
-    {
-        //Push(0);
-        //return;
-    } else
-    {
-        Push(word);
-        Push(0x80 + n); // bitfield. bit 7 is always 1, bit 6 the IMMEDIATE flag, bit 5 is the SMUDGE flag, bits 0-4 store the word length.
-        Push(1);
-        return;
-    }
-
-// ----------------------
 
     Push(regsi);
     Push(regdi);
@@ -419,7 +468,6 @@ void Find() // "(FIND)"
 
 enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 {
-    static int windowReady, left, right, bottom, top;
     unsigned short i;
     enum RETURNCODE ret;
 
@@ -432,9 +480,322 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
     }
     switch(addr)
     {
+        // DOES> words. Each body starts immediately after CALL 1649.
+        case 0x1ab5: // vocabularies
+        case 0xb869: // behavior / communication modifiers
+        case 0xe211: // combat coordinates
+        case 0xe2db: // HP-OV
+        case 0xe312: // cards
+        case 0xe90b: // atmosphere
+        case 0xe963: // possibilities
+        case 0xee6d: // damage
+            ParameterCall(bx, addr);
+            break;
+
+        case 0x0ed8: Push(regbp); break; // RP@
+        case 0x1047: Push(Pop() << 2); break;
+        case 0x1548: regsi = Read16(regsi) + 2; break; // (;VIA)
+        case 0x4910: // 2^N via RCL with carry set
+        {
+            int count = ((Pop() + 1) & 31) % 17;
+            Push(count ? 1 << (count - 1) : 0);
+            break;
+        }
+        case 0x95be: // SHL-BIT
+        {
+            int bit = Pop() & 1;
+            Push((Pop() << 1) | bit);
+            break;
+        }
+        case 0x8d66: Write16Long(0, 0x410, Pop()); break; // BIOS equipment
+        case 0x0bbf: // @L
+        case 0x0bf1: // !L
+        case 0x0c71: // C!L
+        case 0x0ca7: // C@L
+        {
+            unsigned seg = (Pop() & 15) << 12;
+            unsigned offset = Pop();
+            if (addr == 0x0bbf || addr == 0x0ca7)
+                Push(FarRead(seg, offset, addr == 0x0bbf));
+            else
+                FarWrite(seg, offset, addr == 0x0bf1, Pop());
+            break;
+        }
+        case 0x4bd9: // L1.5@
+        {
+            unsigned offset = Pop();
+            unsigned seg = Pop();
+            Push(FarRead(seg, offset, 1));
+            Push(FarRead(seg, offset + 2, 0));
+            break;
+        }
+        case 0x0ce4: // CMOVE>
+        case 0x48dc: // <LCMOVE
+        {
+            unsigned n = Pop();
+            uint16_t dst = Pop();
+            unsigned to = addr == 0x48dc ? Pop() : (mem-m) >> 4;
+            uint16_t src = Pop();
+            unsigned from = addr == 0x48dc ? Pop() : (mem-m) >> 4;
+            if (addr == 0x48dc) Write16(0x48c6, regsi);
+            while (n) {
+                --n;
+                FarWrite(to, dst+n, 0, FarRead(from, src+n, 0));
+            }
+            break;
+        }
+        case 0x29e1: Push(FarRead(Read16(regdi+0x18), Pop(), 0)); break;
+        case 0x2a18: // VFILL
+        case 0x2a36: // VMOVE
+        case 0x2a5f: // VMOVE- starts at the supplied end addresses
+        {
+            unsigned seg = Read16(regdi+0x18);
+            int step = addr == 0x2a5f ? -2 : 2;
+            unsigned value = addr == 0x2a18 ? Pop() : 0;
+            unsigned n = Pop();
+            uint16_t dst = Pop();
+            uint16_t src = addr == 0x2a18 ? 0 : Pop();
+            for (; n; n--, dst += step, src += step)
+                FarWrite(seg, dst, 1, addr == 0x2a18 ? value : FarRead(seg, src, 1));
+            textCells(seg,0,80*25);
+            break;
+        }
+        case 0x39ee: // MATCH resumes after the mismatching byte
+        {
+            unsigned len = Pop();
+            unsigned pattern = Pop();
+            unsigned size = Pop();
+            unsigned start = Pop(), pos = 0;
+            while (len && size - pos >= len) {
+                unsigned j = 0;
+                while (j < len && Read8(start+pos+j) == Read8(pattern+j)) ++j;
+                if (j == len) break;
+                pos += j+1;
+            }
+            int found = len && size - pos >= len;
+            Push(found);
+            Push(found ? pos+len-1 : size);
+            break;
+        }
+
+        // FRACT-OV uses SP for its local frame and temporary array.
+        case 0xead1: Write16(0xeacd, regsp); break;
+        case 0xeadc: regsp += 14; Write16(0xeacd, regsp); break;
+        case 0xeaea: Push(Read16(Read16(0xeacd) + Pop())); break;
+        case 0xeaf8:
+            bx = Read16(0xeacd) + Pop();
+            Write16(bx, Pop());
+            break;
+        case 0xed34:
+            Write16(0xed30, regsp);
+            bx = Pop();
+            regsp -= 2*bx;
+            break;
+        case 0xed44:
+            bx = Pop();
+            regsp += 2*bx;
+            break;
+        case 0xed50: Push(Read16(Read16(0xed30) - 2*Pop())); break;
+        case 0xed62:
+            bx = Read16(0xed30) - 2*Pop();
+            Write16(bx, Pop());
+            break;
+        case 0xee65: // PUSH-POLY
+        {
+            unsigned seg = Read16(Read16(0x5da3) & 1 ? 0x52b3 : 0x55d8);
+            bx = Pop();
+            Push(FarRead(seg, bx+1, 1));
+            Push(FarRead(seg, bx+3, 1));
+            Push(FarRead(seg, bx, 0));
+            break;
+        }
+        case 0xee96: // POP-POLY
+        {
+            unsigned seg = Read16(0x5144);
+            bx = Read16(0xed7d);
+            FarWrite(seg, bx, 0, Pop());
+            FarWrite(seg, bx+3, 1, Pop());
+            FarWrite(seg, bx+1, 1, Pop());
+            Write16(0xed7d, bx+5);
+            break;
+        }
+        case 0xeec2: regsp += 6; break;
+        case 0xeecc: Push(Read16(regsp) == Read16(0xed81)); break;
+        case 0xeee5: Push(0); Push(0x404); Push(Read16(0xed81)); break;
+
+        // ORBIT-OV
+        case 0xdf02: Write16(0xdc20, regsp); break;
+        case 0xdd2c:
+        {
+            unsigned v = Pop();
+            unsigned u = Pop();
+            Write16(0xdc24, v);
+            Write16(0xdc28, u);
+            if (u > 4 || v > 4) return ERROR;
+            bx = Read16(0xdc20);
+            Push(Quarter(Quarter(Read16(bx+14), Read16(bx+10), u),
+                         Quarter(Read16(bx+2), Read16(bx+6), u), v));
+            Push(Quarter(Quarter(Read16(bx+12), Read16(bx), v),
+                         Quarter(Read16(bx+8), Read16(bx+4), v), u));
+            break;
+        }
+        case 0xdf13: // C*/ signed byte product and quotient
+        {
+            int d = (int8_t)Pop();
+            int b = (int8_t)Pop();
+            int a = (int8_t)Pop();
+            Push(Sf1Divide(a*b, d, INT8_MIN, INT8_MAX).quotient);
+            break;
+        }
+        case 0xe16b: // translate, rotate, project
+        case 0xe1b6:
+        case 0xe228:
+            TransformPoints(addr);
+            break;
+        case 0xe48c:
+            for (int j = 12; j >= 0; j -= 4) {
+                Write16(0xdc38+j, Pop());
+                Write16(0xdc3a+j, Pop());
+            }
+            break;
+        case 0xe4aa: regsp += 16; break;
+
+        case 0x0d56: // P! (GAME-OV programs the Tandy palette)
+            bx = Pop();
+            GraphicsPortWrite(bx, Pop());
+            break;
+        case 0x0d65: Push(GraphicsPortRead(Pop())); break;
+        case 0x92ef: // S/RON
+            GraphicsPortWrite(0x3ce,1);
+            GraphicsPortWrite(0x3cf,15);
+            break;
+        case 0x9841: // BUFFERXY
+        {
+            unsigned sy = Pop() & 31;
+            unsigned sx = Pop() & 31;
+            unsigned y = (uint16_t)(Pop()-Read16(0x4e53)+1);
+            unsigned x = (uint16_t)(Pop()-Read16(0x4e49));
+            Push((x << sx)+Read16(0x595d));
+            Push((y << sy)+Read16(0x596b)-1);
+            break;
+        }
+        case 0xe8f3: // CBLTP (MOVE-OV)
+        case 0xefd9: // CBLTP (MAPS-OV)
+            Write16(0x5863, Pop()+3);
+            Write16(0x586e, Pop()+6);
+            Write16(0x5892, 4);
+            Write16(0x5887, 6);
+            Write16(0x589d, addr-14);
+            Write16(0x58aa, ds);
+            break;
+        case 0x9017: // LXPLOT always uses XOR
+        case 0x9097: // SQLPLOT draws a vertical pair
+        {
+            int y = (int16_t)Pop();
+            int x = (int16_t)Pop();
+            GraphicsPlot(x,y,Read16(0x55f2),addr == 0x9017);
+            if (addr == 0x9097) GraphicsPlot(x,y-1,Read16(0x55f2),0);
+            break;
+        }
+        case 0x9081: // TILEFILL
+        {
+            int width = Pop();
+            int height = Pop();
+            int y = (int16_t)Pop();
+            int x = Pop() & (width == 8 ? 0xfffc : 0xfe);
+            int bottom = y-height+1;
+            Write16(0x57ce, bottom);
+            if (width != 8) {
+                Write16(0x57b7,x);
+                Write16(0x57c2,x+width-1);
+                Write16(0x57ce,y+1);
+            }
+            GraphicsFillRect(x,bottom,x+width-1,y,Read8(Read16(0x58cd)));
+            break;
+        }
+        case 0xf220: // .RUNBIT
+        {
+            unsigned offset = Pop();
+            unsigned seg = Pop();
+            unsigned count = FarRead(seg,offset,1);
+            int width = Read16(0x5892);
+            int start = (int16_t)Read16(0x586e), x = start, y = (int16_t)Read16(0x5863);
+            Write16(0x58aa,seg);
+            Write16(0x562e,offset+2);
+            Write16(0x5625,start+width);
+            if (!width) return ERROR;
+            for (unsigned j = 0; j < count; j++) {
+                unsigned run = FarRead(seg,offset+2+j,0);
+                if (!(j & 1))
+                    for (unsigned k = 0; k < run; k++) {
+                        int pos = x-start+k;
+                        GraphicsPixel(start+pos%width,y-pos/width,Read16(0x55f2));
+                    }
+                x += run;
+                y -= (x-start)/width;
+                x = start+(x-start)%width;
+            }
+            Write16(0x561c,x);
+            Write16(0x5613,y);
+            GraphicsUpdate();
+            break;
+        }
+        case 0xec0c: // packed (|REGION) in PORTMENU-OV
+        case 0xf050: // and SITE-OV
+        {
+            unsigned restore = Pop();
+            unsigned seg = Pop();
+            Write16(0x561c,restore);
+            unsigned w = 4*(Read16(0x5892)/4+2);
+            int h = Read16(0x5887);
+            int left = Read16(0x586e) & ~1;
+            int bottom = (int16_t)Read16(0x5863)-h+1;
+            if (w*h > 131072u) return ERROR;
+            for (int j = 0; j < h; j++)
+                for (unsigned k = 0; k < w; k+=2) {
+                    int x = left+k, y = bottom+j;
+                    unsigned off = (j*w+k)/2;
+                    if (restore) {
+                        unsigned pair = FarRead(seg,off,0);
+                        GraphicsPixel(x,y,pair>>4);
+                        GraphicsPixel(x+1,y,pair&15);
+                    } else {
+                        unsigned pair = GraphicsReadPixel(x,y)*16+GraphicsReadPixel(x+1,y);
+                        FarWrite(seg,off,0,pair);
+                    }
+                }
+            break;
+        }
+        case 0xf0c1: // |EGA saves the 65 rows under the site crosshair
+        {
+            int restore = Pop() & 1;
+            unsigned offset = Read16(Read16(0x563a)+2*197);
+            unsigned display = Read16(0x55e6), hidden = Read16(0x55d8);
+            GraphicsPageCopy(display, restore ? hidden : display, offset,
+                             restore ? display : hidden, offset, 0xa28);
+            break;
+        }
+        case 0x8e4f:
+        {
+            unsigned dst = Pop();
+            unsigned to = Pop();
+            unsigned src = Pop();
+            unsigned from = Pop();
+            GraphicsPageCopy(Read16(0x55e6),from,src,to,dst,0x2000);
+            break;
+        }
+
         // --- call functions ---
 
         case 0x224c: // call
+#ifdef SDL
+            if (scheduled && (planetWords || bx == 0xf1b5 || bx == 0xf385))
+                planetPhase(regsi - 2, bx);
+#endif
+            // GAME-OV SAVEGAME calls WEB21 after flushing and unmounting
+            // both disks. Publish before showing GAME SAVE COMPLETE.
+            if (bx == 0xeb1f && regsi == 0xee5f && Read16(0x55a5) == 0x8f71 &&
+                Sf1SaveComplete && !Sf1SaveComplete(STARA, STARB)) return ERROR;
             bx += 2;
             regbp -= 2;
             Write16(regbp, regsi);
@@ -498,118 +859,38 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 
         case 0x17B7: // Exec function pointers "CREATE" "TYPE", "CALL", "ABORT" "PAGE", ...
         {
-            //printf("%04x\n", bx);
-            //exit(1);
-            int bxtemp = bx;
-            bx += 2;  // points to data in word
-            bx = Read16(bx);
-            if (bx == 0x5a) // EMIT
-            {
-              //printf("EMIT: \n");
-              //PrintCallstacktrace(bxtemp);
+            // FORTHOUGHT resolves the current user vector at execution time.
+            // Newly defined words need no entry in the disassembler dictionary.
+            uint16_t slot = Read16(bx + 2);
+            uint16_t target = Read16(regdi + slot);
+            bx = target - 2;
+            if (slot == 0x6e) { // TYPE
+                unsigned n = Read16(regsp);
+                unsigned offset = Read16(regsp+2);
+                for (unsigned i = 0; i < n; i++) putchar(Read8(offset+i));
             }
-
-            if (bx == 0x6e) // TYPE
-            {
-              int n = Read16(regsp);
-              int offset = Read16(regsp+2);
-              //printf("(TYPE): ");
-              for(int i=0; i<n; i++)
-                  printf("%c", Read8(offset+i));
-              //if (Read8(offset+n-1) != '\n') printf("\n");
+            // Terminal echo only. Render the guest's video writes below.
+            if (target == 0x26ee) { // (CR)
+                putchar('\n');
+            } else if (target == 0x2731) { // (EMIT)
+                putchar(Read16(regsp));
+            } else if (target == 0x25d7 && !inputbuffer[0]) { // (KEY)
+                regsi -= 2;
+                return INPUT;
             }
-
-            bx = Read16(bx+regdi);
-            bx -= 2;
-
-            char *s = FindWord(bx+2, -1);
-            //printf("Execute %s\n", s);
-            if (strcmp(s, "(TYPE)") == 0)
-            {
-                int n = Read16(regsp);
-                int offset = Read16(regsp+2);
-                /*
-                printf("(TYPE): ");
-                for(int i=0; i<n; i++)
-                    printf("%c", Read8(offset+i));
-                printf("\n");
-                */
-                GraphicsText((char*)&mem[offset], n);
-            }
-            if (strcmp(s, "(CR)") == 0)
-            {
-                printf("\n");
-                GraphicsCarriageReturn();
-            }
-            if (strcmp(s, "(POSITION)") == 0)
-            {
-                //printf("%i, %i\n", Read16(regsp), Read16(regsp+2));
-                GraphicsSetCursor(Read16(regsp), Read16(regsp+2));
-            }
-            if (strcmp(s, "(EMIT)") == 0) // print one char
-            {
-                // TODO if terminal mode
-                printf("%c", Read16(regsp));
-                // TODO otherwise
-                GraphicsChar(Read16(regsp));
-                GraphicsUpdate();
-                //printf("(EMIT) %i\n", Read16(regsp));
-            }
-            if (strcmp(s, "(WORD)") == 0) // scans input stream for char and copies
-            {
-                //unsigned short offset = Read16(REGDI+0x12);
-                //PrintCallstacktrace(bx);
-                //printf("%i offset %i\n", Read16(regsp), offset);
-                //exit(1);
-            }
-            if (strcmp(s, "(KEY)") == 0)
-            {
-                if (inputbuffer[0] == 0)
-                {
-                    regsi -= 2;
-                    return INPUT;
-                }
-            }
-
             ret = Call(Read16(bx), bx);
             if (ret != OK) return ret;
         }
         break;
 
-        case 0x21C9: // TODO for forth interpreter, is incomplete
+        case 0x21c9: // Check the OPERATOR stack bounds, including signed overflow.
         {
-            // Check for stack size and jump to error handling
-            //printf("Info: %i 0x%x\n", Read16(0x0A0B), Read16(regdi+4));
-            unsigned short ax = Read16(0x0A0B); // #SPACE (256)
-            ax += Read16(regdi+4);
-            if ((Read16(0x0A0B) + Read16(regdi+4)) > 0xFFFF)
-            {
-                fprintf(stderr, "TODO: Error handling part 1. Empty or full stack\n");
-                exit(1);
-            }
-            // if error:
-            /*
-            bx = 0xB10;
-            bx = Read16(bx);
-            printf("Jump to %x\n", bx);
-            exit(1);
-            */
-// 0x21c9: mov    ax,[0A0B] // #SPACE
-// 0x21cc: add    ax,[di+04]
-// 0x21cf: jo     21E0
-// 0x21d1: cmp    ax,sp
-// 0x21d3: ja     21E0
-// 0x21d5: mov    ax,[di]
-// 0x21d7: cmp    ax,sp
-// 0x21d9: jb     21E0
-// 0x21db: lodsw
-// 0x21dc: mov    bx,ax
-// 0x21de: jmp    word ptr [bx]
-// 0x21e0: mov    bx,0B10
-// 0x21e3: jmp    word ptr [bx]
-
+            int space = (int16_t)Read16(0xa0b) + (int16_t)Read16(regdi+4);
+            if (space < INT16_MIN || space > INT16_MAX ||
+                (uint16_t)space > regsp || regsp > Read16(regdi))
+                return Call(0x224c, 0xb10); // original empty/full stack path
+            break;
         }
-        break;
 
         case 0x16a3: // "GO"
             bx = Pop();
@@ -643,49 +924,18 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         case 0x4e00: ParameterCall(bx, 0x4e00); break; // Arrays
         case 0x744d: ParameterCall(bx, 0x744d); break; // "INST-SI" "INST-PR" "%NAME" "PHR-CNT" "TEXT-CO" "PHRASE$" ...
         //case 0x1AB5: ParameterCall(bx, 0x1AB5); break; // "FORTH MUSIC IT-VOC MISC-"
-        case 0x7227:
+        case 0x7227: // FILE-NAME and related parameter words
+        case 0x73ea: // field load
         {
-            //printf("Receive %s from STAR*.COM dictionary for index 0x%x: '%s'\n", FindWord(bx+2, -1), Read16(regsp), FindDirectoryName(Read16(regsp)));
-            //PrintCallstacktrace(bx);
-            //printf("slen of =%i regsp=%i\n", Read16(regsp), regsp);
-            char *s = FindDirectoryName(Read16(regsp));
-            if (s == NULL)
-            {
-              PrintCallstacktrace(bx);
-              return ERROR;
-            }
-
-            printf("Load data    '%s'\n", s);
-            // "FILE-NA FILE-TY FILE-ST FILE-EN FILE-#R FILE-RL FILE-SL"
-            ParameterCall(bx, 0x7227);
-          }
-        break;
-
-        case 0x73ea: // load data
-        {
-          char *s = FindDirectoryName(Read16(0x548f)); // FILE#
-          if (s == NULL)
-          {
-            PrintCallstacktrace(bx);
-            return ERROR;
-          }
-          printf("load adata FILE# '%s' RECORD# %i at regsi=0x%04x\n", s, Read16(0x549d), regsi-2);
-          //printf("%i %i\n", Read16(0x547b), Read16(0x547f));
-          /*
-          if ((Read16(0x549d) == 51) && (regsi == 0xf01c+2))
-          {
-            printf("read from 51\n");
-            PrintCache();
-            PrintCStack();
-            PrintCallstacktrace(bx);
-            exit(1);
-          }
-          */
-          ParameterCall(bx, 0x73ea);
+            // Directory names are diagnostic metadata. The guest body
+            // performs its own field/file checks using live guest memory.
+            unsigned file = Read16(addr == 0x7227 ? regsp : 0x548f);
+            const char *name = FindDirectoryName(file);
+            printf("Load data '%s' file=%u record=%u SI=%04x\n",
+                   name ? name : "unknown", file, Read16(0x549d), regsi);
+            ParameterCall(bx, addr);
+            break;
         }
-        break;
-
-        // -----------------------------------
 
         case 0x8A2D: // calculate memory offset for given coordinates. Interleaved. Maybe CGA?
         {
@@ -711,18 +961,12 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
                 Push(0);
                 return INPUT;
             }
+#ifdef SDL
+            ReplayLog("consume %u", inputbuffer[0]);
+#endif
             Push(inputbuffer[0]);
             for(int i = 0; i < 256-1; i++)
                 inputbuffer[i] = inputbuffer[i+1];
-            /*
-            // 1. either low byte ascii, high byte 0
-            // 2. or low byte scancode, high byte 1
-            unsigned short c;
-            c = GraphicsGetChar();
-            //printf("key %i\n", c);
-            if (c == 0xa) c = 0xd;
-            Push(c);
-            */
         }
         break;
 
@@ -848,36 +1092,8 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 
         case 0x160:  // "(!OLD)" read interrupt vector table
             bx = Pop();
-            //printf("read interrupt %x\n", bx);
-            if (bx == 0x9)
-            {
-                Push(0xf000);
-                Push(0xe987);
-            } else
-            if (bx == 0x0)
-            {
-                Push(0xf000);
-                Push(0x1060);
-            } else
-            if (bx == 0x1b)
-            {
-                Push(0xf000);
-                Push(0x1060);
-            } else
-            if (bx == 0x1c)
-            {
-                Push(Read16Long(0, bx*4+2));
-                Push(Read16Long(0, bx*4+0));
-            } else
-            if (bx == 0x24)
-            {
-                Push(0x118);
-                Push(0x110);
-            } else
-            {
-                Push(0);
-                Push(0);
-            }
+            Push(Read16Long(0, bx*4+2));
+            Push(Read16Long(0, bx*4));
         break;
 
         case 0x138: // "(!SET)" // write interrupt vector table
@@ -887,24 +1103,31 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             cx = Pop();
             Write16Long(0, bx*4+0, ax);
             Write16Long(0, bx*4+2, cx);
+#ifdef SDL
+            if (bx == 9) GraphicsXKey(cx == cs && ax == 0xb40e);
+            if (bx == 9 && replaying) ReplayLog("keyboard-vector %04x:%04x", cx, ax);
+#endif
         }
         break;
 
         case 0x14BD: // "DIGIT"
         {
-            // TODO: handle base if decimal or hex
-            dx = Pop(); // base
-            unsigned short ax = (Pop()&0xFF);
-
-            if ((ax < '0') || (ax > '9'))
-            {
+            uint8_t base = Pop();
+            uint16_t ch = Pop();
+            unsigned digit = ch & 0xff;
+            // The guest subtracts 7 above '9', then rejects the gap before 'A'.
+            if (digit < '0' || (digit > '9' && digit < 'A')) {
                 Push(0);
                 break;
             }
-            Push(ax-0x30);
-            Push(1);
+            digit -= digit <= '9' ? '0' : 'A' - 10;
+            if (digit >= base) {
+                Push(0);
+                break;
+            }
+            Push(digit);
+            Push((ch & 0xff00) | 1); // MOV AL,01 preserves AH
         }
-            //printf("Digit base=%i ascii=%i\n", dx, ax);
         break;
 
         case 0x22AB: // ENCLOSE
@@ -962,42 +1185,24 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         }
         break;
 
-        case 0x718d: // "RECADD"
+        case 0x718d: // RECADD
         {
-            // transforms the result of "BVSA>OFFBLK" to position on disk in chunks of 1024 dependend on the record alignment
-            int sp0 = Pop();
-            int sp2 = Pop();
-            int recordsize = Pop();
-            int recordidx = Pop();
-
-            //printf("RECADD 0x%04x 0x%04x recordsize=%i recordidx=%i\n", sp0, sp2, recordsize, recordidx);
-
-            unsigned short ax = 1024 - sp2;
-            if (recordsize == 0)
-            {
-              printf("Integer divide by zero\n");
-              PrintCallstacktrace(bx);
-              exit(1);
+            uint16_t block = Pop(), offset = Pop();
+            uint16_t size = Pop(), index = Pop();
+            uint16_t fit = Sf1Unsigned((uint16_t)(1024-offset), size).quotient;
+            if ((int16_t)fit > (int16_t)index) { // signed JLE at 719f
+                offset += (unsigned)index * size;
+            } else {
+                index -= fit;
+                uint16_t per = Sf1Unsigned(1024,size).quotient;
+                Sf1Division pos = Sf1Unsigned(index,per);
+                block += 1 + pos.quotient;
+                offset = (unsigned)pos.remainder * size;
             }
-            ax = ax / recordsize;
-            if (ax > recordidx)
-            {
-                sp2 += recordidx * recordsize;
-            } else
-            {
-                recordidx -= ax;
-                sp0++;
-                sp2 = 0;
-                ax = 1024 / recordsize;
-                cx = ax;
-                ax = recordidx / cx;
-                sp0 += ax;
-                sp2 = (recordidx%cx) * recordsize;
-            }
-            Push(sp2);
-            Push(sp0);
-        }
+            Push(offset);
+            Push(block);
             break;
+        }
 
         case 0x7295: // "BVSA>OFFBLK". Input: offset in file divided by 16, Prepare for "RECADD"
         {
@@ -1125,78 +1330,46 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         break;
 
         case 0x16D9: // INTERRUPT
-            HandleInterrupt();
+            return HandleInterrupt();
+
+        case 0x2973: // SCROLLUP, BIOS 10h/06 on the active text page
+        {
+            unsigned rows = Read8(regdi+0x1e)+1, cols = Read8(regdi+0x1f)+1;
+            unsigned seg = Read16(regdi+0x18), lines = Pop() & 255;
+            unsigned blank = (Read16(regdi+0x20) & 0xff00) | 0x20;
+            if (!lines) lines = rows;
+            for (unsigned y = 0; y < rows; y++)
+                for (unsigned x = 0; x < cols && x < 80; x++) {
+                    unsigned pos = 2*(y*80+x);
+                    FarWrite(seg,pos,1,y+lines < rows ? FarRead(seg,pos+160*lines,1) : blank);
+                }
+            textCells(seg,0,80*25);
             break;
-
-        case 0x2973: // SCROLLUP
-        {
-          // 0x2973: pop    ax
-          // 0x2974: mov    ah,06
-          // 0x2976: sub    cx,cx
-          // 0x2978: mov    dh,[di+1E]
-          // 0x297b: mov    dl,[di+1F]
-          // 0x297e: mov    bx,[di+20]
-          // 0x2981: push   bp
-          // 0x2982: push   si
-          // 0x2983: int    10
-          // 0x2985: pop    si
-          // 0x2986: pop    bp
-
-            unsigned short ax = Pop();
-            ax = (ax & 0xFF) | (0x0600);
-            dx = Read8(regdi + 0x1e)<<8;
-            dx |= Read8(regdi + 0x1f);
-            bx = Read16(regdi + 0x20);
-            cx = 0;
-            // int 10h
         }
-        break;
 
-        case 0x11ED: // "U/MOD"
+        case 0x11ed: // U/MOD
         {
-          if (Read16(regsp) == 0)
-          {
-            printf("Integer divide by zero\n");
-            PrintCallstacktrace(bx);
-            exit(1);
-          }
-            bx = Pop();
-            dx = Pop();
-            unsigned short ax = Pop();
-            unsigned int dividend = ax | ((unsigned int)dx<<16);
-            Push(dividend % bx);
-            Push(dividend / bx);
+            uint16_t divisor = Pop();
+            uint32_t high = Pop();
+            Sf1Division result = Sf1Unsigned((high << 16) | Pop(), divisor);
+            Push(result.remainder);
+            Push(result.quotient);
+            break;
         }
-        break;
-
-        case 0xF4E: // "/"
+        case 0x0f4e: // /
+        case 0x0f62: // /MOD
         {
-            signed short divisor = Pop();
-            signed short dividend = Pop();
-            if (divisor == 0)
-            {
-              printf("Integer divide by zero\n");
-              PrintCallstacktrace(bx);
-              exit(1);
-            }
-            Push(dividend/divisor);
+            int16_t divisor = Pop();
+            int16_t dividend = Pop();
+#ifdef SDL
+            if (addr == 0x0f4e && replaying && dividend == 7150 && regsi == 0xf097)
+                ReplayLog("benchmark %d", divisor);
+#endif
+            Sf1Division result = Sf1Signed(dividend, divisor);
+            if (addr == 0x0f62) Push(result.remainder);
+            Push(result.quotient);
+            break;
         }
-        break;
-
-        case 0xF62: // "/MOD"
-        {
-            signed short divisor = Pop(); // bx
-            signed short dividend = Pop();
-            if (divisor == 0)
-            {
-              printf("Integer divide by zero\n");
-              PrintCallstacktrace(bx);
-              exit(1);
-            }
-            Push(dividend%divisor);
-            Push(dividend/divisor);
-        }
-        break;
 
         case 0x1261: // "="
         {
@@ -1459,12 +1632,7 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             }
             break;
 
-        case 0x36BB: // ???
-            if (Read16(regsp) > 3)
-            {
-              fprintf(stderr, "Error: %i larger than expected\n", Read16(regsp));
-              exit(1);
-            }
+        case 0x36bb: // The guest indexes the drive byte table with no four-drive limit.
             cx = Read8(Pop() + 0x2D23); // =DRIVENUMBERS
             if (cx == 0) cx = Read16(0x2C15); // DEFAULTDRV
             cx--;
@@ -1520,9 +1688,10 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             break;
         }
 
-        case 0x1FA: // overwrite interrupt 0 to and div 0?
-            /*Push(0x20F);Push(0x7246);Push(0x1FE);Push(0x1CF);Pop();Pop();Pop();Pop(); */
-        break;
+        case 0x1fa: // SET0/ installs the divide vector after probing 8086 fault IP
+            Write16Long(0,0,0x1c7);
+            Write16Long(0,2,ds);
+            break;
 
         /*
         00006D12  pop cx
@@ -1566,79 +1735,29 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         00006D63  jmp word [bx]
         */
 
-        case 0x6D12: // "?UPDATE" converts addr to addr
-            // if addr is in a block buffer or instance buffer set the update flag
-            // used in CMOVE() function, when something is copied and the overlay is merged.
-            //fprintf(stderr, "?UPDATE incomplete?");
-            //exit(1);
-            // IBFR from 0x63ec to 0x64fc
-            cx = Pop();
-            //printf("?Update of 0x%04x\n", cx);
-            if (cx & 0x8000)
+        case 0x6D12: // ?UPDATE leaves the address on the stack
+        {
+            uint16_t address = Pop();
+            if (address & 0x8000)
             {
-              /*
-              00006D17  mov bx,[0x54a1]
-              00006D1B  mov dx,bx
-              00006D1D  add dx,byte +0x7
-
-              00006D20  cmp cx,dx
-              00006D22  jng 0x6d4b // jle
-
-              00006D24  add dx,0x401
-              00006D28  cmp dx,cx
-              00006D2A  jng 0x6d32
-              00006D2C  mov byte [bx+0x2],0xff
-              00006D30  jmp short 0x6d4b
-
-              00006D32  mov bx,[0x54a5]
-              00006D36  mov dx,bx
-              00006D38  add dx,byte +0x7
-              00006D3B  cmp cx,dx
-              00006D3D  jng 0x6d4b
-              00006D3F  add dx,0x401
-              00006D43  cmp dx,cx
-              00006D45  jng 0x6d4b
-              00006D47  mov byte [bx+0x2],0xff
-              */
-                // the if thens are wrong
-                bx = Read16(0x54a1); // 1BUFADR = 0xf7d0
-                dx = bx + 7;
-                if ((signed short)cx > (signed short)dx)
+                // Follow the guest's ordered signed comparisons, including
+                // the early exit before the second buffer's address check.
+                for (unsigned slot = 0x54a1; slot <= 0x54a5; slot += 4)
                 {
-                  dx += 0x401;
-                  if ((signed short)dx > (signed short)cx)
-                  {
-                      Write8(bx+2, 0xFF);
-                  } else
-                  {
-                      bx = Read16(0x54a5); // 2BUFADR = 0xfbe0
-                      dx = bx + 7;
-                      if ((signed short)cx > (signed short)dx) // jle
-                      {
-                          dx += 0x401;
-                          if ((signed short)dx > (signed short)cx)
-                            Write8(bx+2, 0xFF);
-                      }
-                  }
+                    uint16_t buffer = Read16(slot);
+                    if ((int16_t)address <= (int16_t)(buffer + 7)) break;
+                    if ((int16_t)address < (int16_t)(buffer + 8 + 1024))
+                    {
+                        Write8(buffer + 2, 0xff);
+                        break;
+                    }
                 }
-            } else
-            {
-              /*
-              cmp cx,0x63ef
-              js 0x6d5f
-              cmp cx,0x64fd
-              jns 0x6d5f
-              mov bx,0x63ee
-              mov byte [bx],0xff
-              */
-            //x6d4d:
-              if ((cx >= 0x63ef) && (cx < 0x64fd)) {
-                Write8(0x63ee, 0xff);
-              }
             }
-            //x6D5F:
-            Push(cx);
-        break;
+            else if (address >= 0x63ef && address < 0x64fd)
+                Write8(0x63ee, 0xff);
+            Push(address);
+            break;
+        }
 
         case 0x4c87: // (SLIPPER)
         {
@@ -1704,6 +1823,14 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 
         case 0x2a9a:  // "TIME"
         {
+#ifdef SDL
+            if (scheduled)
+            {
+                ClockSample(mem, PitCounter(&pit));
+                Push(0x188);
+                break;
+            }
+#endif
             struct timeval tv;
             gettimeofday(&tv, NULL);
             // MS and the music overlay both use milliseconds.
@@ -1762,49 +1889,149 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 // 0x97ee: mov    al,[bx]
 // 0x97f0: mov    [55FF],ax // DCOLOR
 
-        case 0x8E4F:  // TODO Move entire display to/from seg
-            //printf("move display from 0x%04x:0x%04x to 0x%04x:0x%04x\n",
-            //    Read16(regsp+2), Read16(regsp+0), Read16(regsp+6), Read16(regsp+4));
-            Pop();
-            Pop();
-            Pop();
-            Pop();
-        break;
+        case 0x937b: // SETCOLO
+            GraphicsPortWrite(0x3ce, 0);
+            GraphicsPortWrite(0x3cf, Read8(0x55f2));
+            break;
 
-        case 0x9367: // "PLOT" TODO
-            // ignore return address from call
+        case 0x9367: // PLOT
+        case 0x9002: // LPLOT
+        {
+            int y = (short)Pop();
+            int x = (short)Pop();
+            if (addr == 0x9002)
+                GraphicsPlot(x, y, Read16(0x55f2), Read16(0x587c));
+            else
             {
-            //printf("(plot) %i %i seg=0x%04x color=%i\n",
-            //    Read16(regsp+2), Read16(regsp+0), Read16(0x5648), Read16(0x55F2));
-            int color = Read16(0x55F2);
-            GraphicsPixel(Read16(regsp+2), Read16(regsp+0), color);
-            dx = Pop();
-            unsigned short ax = Pop();
-            /*
-            dx <<= 1;
-            dx += Read16(0x563A); // YTABL
-            Push(dx);
-            Push(ax);
-            ax = (ax&3)<<1;
-            bx = 0x92CF + ax;
-            dx = Read16(bx);
-            ax = Pop()>>2;
-            bx = Pop();
-            ax += Read16(bx);
-            bx = ax;
-            cx = Read16(0x5648); // BUF-SEG
-            unsigned short es = cx;
-            ax = dx;
-            */
+                GraphicsPortWrite(0x3ce, 8);
+                GraphicsPortWrite(0x3cf, Read8(0x92cf + 2*(x & 3)));
+                GraphicsPortWrite(0x3ce, 0);
+                GraphicsPortWrite(0x3cf, Read8(0x55f2));
+                GraphicsPixel(x, y, Read16(0x55f2));
             }
-        break;
+            break;
+        }
+        // Icon storage is six parallel arrays in guest memory. IX, IY
+        // and IL use words. ID, IC and IH use bytes.
+        case 0x9a6c: // @IW
+        case 0x9a82: // byte fetch
+        case 0x9a9e: // !IW
+        case 0x9aba: // !IB
+        {
+            unsigned segment = Pop();
+            unsigned index = Read16(0x5a02);
+            int wide = addr == 0x9a6c || addr == 0x9a9e;
+            unsigned offset = wide ? (uint16_t)(index * 2) : index;
+            if (addr == 0x9a6c || addr == 0x9a82)
+                Push(FarRead(segment, offset, wide));
+            else
+                FarWrite(segment, offset, wide, Pop());
+            break;
+        }
 
-        case 0x9002: // "LPLOT" TODO
-            //printf("LPLOT %i %i\n", Pop(), Pop());
-            Pop();
-            Pop();
-            //exit(1);
-        break;
+        case 0x9e14: // XCHGICON
+        {
+            static const unsigned fields[] = {0x59c6, 0x59ca, 0x59da, 0x59be, 0x59c2, 0x59ce};
+            unsigned a = Pop(), b = Pop();
+            for (unsigned k = 0; k < 6; k++)
+            {
+                unsigned segment = Read16(fields[k]);
+                int wide = k >= 3;
+                uint16_t x = a << wide, y = b << wide;
+                unsigned tmp = FarRead(segment, x, wide);
+                FarWrite(segment, x, wide, FarRead(segment, y, wide));
+                FarWrite(segment, y, wide, tmp);
+            }
+            break;
+        }
+
+        case 0x9d18: // ?ILOCUS
+        case 0x9eb1: // ?IID
+        {
+            int count = (int16_t)Pop();
+            unsigned first = Pop(), limit = Pop();
+            Write16(0x5b04, first);
+            if (addr == 0x9d18)
+            {
+                Write16(0x5b00, limit);
+                Write16(0x5afc, Pop());
+                Write16(0x5af8, Pop());
+            }
+            else
+            {
+                Write16(0x48c8, Pop());
+                Write16(0x48c6, ds);
+            }
+            unsigned matches = 0;
+            for (int k = count - 1; k >= 0; k--)
+            {
+                uint16_t index = first + k;
+                if (addr == 0x9d18)
+                {
+                    uint16_t off = index * 2;
+                    int16_t x = FarRead(Read16(0x59be), off, 1) - Read16(0x5af8);
+                    int16_t y = FarRead(Read16(0x59c2), off, 1) - Read16(0x5afc);
+                    if ((int16_t)abs(x) > (int16_t)limit || (int16_t)abs(y) > (int16_t)limit)
+                        continue;
+                    index = off >> 1;
+                }
+                else
+                {
+                    int id = FarRead(Read16(0x59c6), index, 0);
+                    if ((int16_t)(id - limit) >= 0 || id <= (int16_t)Read16(0x48c8))
+                        continue;
+                }
+                Push(index);
+                matches++;
+            }
+            Push(matches);
+            break;
+        }
+
+        case 0x9970: // WLD>SCR
+        {
+            int y = (int16_t)(Pop() - Read16(0x5b31));
+            int x = (int16_t)(Pop() - Read16(0x5b3c));
+            int sx = (int16_t)Read16(0x6213), sy = (int16_t)Read16(0x6223);
+            y = Sf1Signed(y * (int16_t)Read16(0x6221), sy).quotient + Read16(0x596b);
+            x = Sf1Signed(x * (int16_t)Read16(0x6211), sx).quotient + Read16(0x595d);
+            Write16(0x48c6, y);
+            Push(x);
+            Push(y);
+            break;
+        }
+
+        case 0x99b4: // SCR>BLT
+        {
+            int y = Pop(), x = Pop(), adjust = Read16(0x5a4e);
+            Push(x - adjust);
+            Push(y + 7 - adjust);
+            break;
+        }
+
+        case 0x90ad: // V>DISPLAY
+            GraphicsShowView();
+#ifdef SDL
+            // WEECE redraws the terrain after a vehicle step. Exclude the
+            // second MOVE-OV transfer (returning on foot) and other maps.
+            if (scheduled && regsi >= 0xeece && regsi < 0xef1c &&
+                Read16(0x55a5) == 0x7fb7 && Read16(0x5f09) == 0xf3a7)
+                return SURFACE_VIEW;
+            // Only .MVS called by FLY in HYPER-OV during Maneuver. Other callers
+            // include the launch, flux and cockpit display paths.
+            if (scheduled && regsi == 0xe43a && Read16(regbp) == 0xef01 &&
+                Read16(0x55a5) == 0x8747 &&
+                Read16(0x5f09) == 0xef37) {
+                unsigned ctx = Read16(0x5a5c);
+                if (replaying) ReplayLog("flight ctx=%u step=%u x=%u y=%u",
+                    ctx, Read16(0xe925), Read16(0x5dae), Read16(0x5db9));
+                if (ctx == 2) return SYSTEM_VIEW;
+                if (ctx == 3) return INTERSTELLAR_VIEW;
+            }
+            if (replaying && Sf1FluxActive()) // FLUX-EFFECT
+                ReplayLog("starfield %08x", GraphicsFingerprint());
+#endif
+            break;
 
         case 0x93B1: // "BEXTENT" Part of Bit Block Image Transfer (BLT)
             //printf("blt xblt=%i yblt=%i lblt=%i wblt=%i\n", Read16(0x586E), Read16(0x5863), Read16(0x5887), Read16(0x5892));
@@ -1814,38 +2041,19 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             Push(Read16(0x5863)); // yblt
         break;
 
-        case 0x9390: // "?EXTENTX"
-           // text loc. of extent rel. to clipping window - result is in trjct & taccpt
-           // IMPORTANT: USES VIN & OIN AS TEMP SPACE
-           {
-            int y2 = Pop();
-            int x2 = Pop();
-            int y1 = Pop();
-            int x1 = Pop();
-            //printf("BLT %i %i %i %i\n", x1, y1, x2, y2);
-            //exit(1);
-           }
-        break;
-// ================================================
-// 0x938e: WORD '?EXTENTX' codep=0x9390 parp=0x9390 params=4 returns=0
-// ================================================
-// 0x9390: mov    bx,[569B] // VIN
-// 0x9394: mov    cx,0004
-// 0x9397: pop    word ptr [bx]
-// 0x9399: add    bx,02
-// 0x939c: loop   9397
-// 0x939e: mov    bx,0002
-// 0x93a1: mov    [5686],bx // #IN
-// 0x93a5: push   di
-// 0x93a6: call   8538
-// 0x93a9: pop    di
-// 0x93aa: lodsw
-// 0x93ab: mov    bx,ax
-// 0x93ad: jmp    word ptr [bx]
+        case 0x9390: // ?EXTENTX
+            for (int j = 0; j < 4; j++) Write16(Read16(0x569b)+2*j, Pop());
+            Write16(0x5686,2);
+            ClassifyVertices();
+            break;
+        case 0x8783: ClipVertices(); break;
 
         case 0x902b: // "{BLT}" plot a bit pattern given parameters
             {
             int color = Read16(0x55F2); // COLOR
+#ifdef SDL
+            if (replaying) ReplayWalker(mem, ds);
+#endif
             int bltseg = Read16(0x58aa); // BLTSEG
             int bltoffs = Read16(0x589d);  // ABLT
             int x0 = (short)Read16(0x586E);
@@ -1859,31 +2067,8 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             }
         break;
 
-        case 0x8891: // SCANPOLY
-        {
-            // POLY-WINDOW-BOUND supplies four (y,x) corners in VIN.
-            int vin = Read16(0x569B);
-            windowReady = Read16(0x5686) == 4;
-            for (int i = 0; windowReady && i < 4; i++)
-            {
-                int y = (short)Read16(vin + 4*i);
-                int x = (short)Read16(vin + 4*i + 2);
-                int next = vin + 4*((i + 1) % 4);
-                if (y != (short)Read16(next) && x != (short)Read16(next + 2))
-                    windowReady = 0; // Nonrectangular polygons still need scan conversion.
-                if (!i || x < left) left = x;
-                if (!i || x > right) right = x;
-                if (!i || y < bottom) bottom = y;
-                if (!i || y > top) top = y;
-            }
-        }
-        break;
-
-        case 0x9055: // LFILLPOLY
-            if (windowReady)
-                GraphicsFillRect(left, bottom, right, top, Read16(0x55F2));
-            windowReady = 0;
-        break;
+        case 0x8891: ScanPolygon(); break;
+        case 0x9055: FillScans(); break;
 
         case 0x906b: // LCOPYBLK
         {
@@ -1897,71 +2082,23 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         }
         break;
 
-        case 0x6C86: // "C>EGA" // TODO???
+        case 0x6c86: // C>EGA
+        case 0x6cd6: // E>CGA
         {
-            dx = Pop() & 0xF;
-            Push(regsi);
-            unsigned short ax = 0;
-            Push(0x0);
-            cx = 0x10;
-            // decrementing lodsb
-            regsi = 0x4FCA;
-            for(;cx>0; cx--)
-            {
-                ax = Read8(regsi) & 0xF;
-                regsi--;
-                if (ax == dx)
-                {
-                    ax = Pop();
-                    ax = cx;
-                    Push(ax);
-                    cx = 1;
-                }
-            }
-            ax = Pop();
-            regsi = 0x4FCD;
-            regsi = regsi + ax - 1;
-            ax = Read8(regsi);
-            regsi = Pop();
-            Push(ax);
+            // Search backwards like the guest. A miss reads the byte
+            // immediately before the destination palette.
+            unsigned source = addr == 0x6c86 ? 0x4fbb : 0x4fcd;
+            unsigned target = addr == 0x6c86 ? 0x4fcd : 0x4fbb;
+            unsigned color = Pop() & 15;
+            int i = 15;
+            while (i >= 0 && (Read8(source + i) & 15) != color) i--;
+            Push(Read8(target + i));
+            break;
         }
-// 0x6c86: pop    dx
-// 0x6c87: and    dx,0F
-// 0x6c8a: push   si
-// 0x6c8b: xor    ax,ax
 
-// 0x6c8d: push   ax
-// 0x6c8e: mov    cx,0010
-// 0x6c91: std
-// 0x6c92: mov    si,4FCA
-
-// 0x6c95: lodsb
-// 0x6c96: and    ax,000F
-// 0x6c99: cmp    ax,dx
-// 0x6c9b: jnz    6CA4
-// 0x6c9d: pop    ax
-// 0x6c9e: mov    ax,cx
-// 0x6ca0: push   ax
-// 0x6ca1: mov    cx,0001
-// 0x6ca4: loop   6C95
-
-// 0x6ca6: pop    ax
-// 0x6ca7: mov    si,4FCD
-// 0x6caa: add    si,ax
-// 0x6cac: dec    si
-// 0x6cad: lodsb
-// 0x6cae: pop    si
-// 0x6caf: cld
-// 0x6cb0: push   ax
-        break;
-
-        case 0x8F8B: // "BFILL" TODO
-        {
-            int color = Read16(0x55F2); // COLOR
-            //printf("bfill color=%i ega=%i segment=0x%04x count=0x%04x\n", Read16(0x55F2), Read16(0x5DA3), Read16(0x5648), Read16(0x5656));
-            GraphicsClear(color);
-        }
-        break;
+        case 0x8F8B: // BFILL uses the active display, hidden page or main view.
+            GraphicsClear(Read16(0x55f2));
+            break;
 
         case 0x903f: // "LLINE"
         {
@@ -1986,27 +2123,24 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         }
         break;
 
-        case 0x90c3: // TODO EEXTENT
-          printf("TODO EEXTENT\n");
-          Push(0);
-          Push(0);
-          Push(0);
-          Push(0);
-          // 2 pop, 4 Push, 2 push
-        break;
-
-        case 0x90f9: // TODO ARC
-          printf("TODO ARC\n");
-        break;
+        case 0x90c3: // EEXTENT
+        case 0x90f9: // ARC
+            Ellipse(addr == 0x90c3);
+            break;
 
         case 0x8D09: // "DISPLAY" wait for vertical retrace
-            //printf("wait for vertical retrace\n");
             GraphicsUpdate();
+#ifdef SDL
+            if (scheduled && Read16(0x5da3)) return WAIT_RETRACE;
+#endif
         break;
 
         case 0x8D8B:
             printf("set video mode monitor=%i ?ega=%i\n", Read16(0x584A), Read16(0x5DA3));
-            // out 3ce,0x0F01 write to all four planes at once?
+            if (Read16(0x584a) != 4 && Read8(0x5da3)) {
+                GraphicsPortWrite(0x3ce, 1);
+                GraphicsPortWrite(0x3cf, 15);
+            }
             GraphicsMode(1);
         break;
 
@@ -2050,47 +2184,25 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             Push(Read16(Read16(0x54B4)+2));
         break;
 
-        case 0x29FC: // "V!"
+        case 0x29FC: // V!
         {
-            // Graphics card output. Prints chars on screen
-            cx = ds;
-            int seg = Read16(regdi + 0x18); // screen segment
-            //ds = ax;
-            bx = Pop(); // offset
-            unsigned short ax = Pop(); // color and char
-            Write16Long(seg, bx, ax);
-            //ds = cx;
-            //printf("PutChar 0x%04x 0x%04x at segment: 0x%04x\n", bx, ax, seg);
+            unsigned seg = Read16(regdi+0x18);
+            unsigned offset = Pop();
+            FarWrite(seg,offset,1,Pop());
+            textCells(seg,offset/2,1);
+            break;
         }
-        break;
 
-        case 0x27F8: // Color text video memory // "">VMOVE""
+        case 0x27F8: // >VMOVE copies CX characters with the current attribute
         {
-            unsigned short int es = Read16(regdi+0x18);
-            unsigned short ax = Read16(regdi+0x20);
-            cx = Pop();
-            int tempdi = Pop();
-            int tempsi = Pop();
-            int i=0;
-            //printf("Write %i bytes/words to 0x%x:0x%x\n", cx, es, tempdi);
-            //0x2809
-            if (es == 0xb800)
-            {
-                /*
-                for(i=0; i<cx; i++)
-                    printf("%c", Read8(tempsi+i));
-                printf("\n");
-                */
-            }
-            for(i=2; i<cx; i++)
-            {
-                ax = (ax & 0xFF00) | (Read8(tempsi)&0xFF);
-                Write16Long(es, tempdi, ax);
-                tempsi++;
-                tempdi+=2;
-            }
+            unsigned seg = Read16(regdi+0x18);
+            unsigned attr = Read16(regdi+0x20) & 0xff00;
+            unsigned count = Pop(), dst = Pop(), src = Pop();
+            for (unsigned n = 0; n < count; n++)
+                FarWrite(seg,(uint16_t)(dst+2*n),1,attr | Read8(src+n));
+            textCells(seg,dst/2,count);
+            break;
         }
-        break;
 
         case 0xf379: // ".EGARUNBIT" from BLT-OV\n
         {
@@ -2128,7 +2240,16 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         case 0xec7d: // "|EGA" in PORTMENU-OV
         {
             cx = Pop();
-            GraphicsPortRegion((short)Read16(0xebfc) + 3, cx & 1);
+#ifdef SDL
+            ReplayLog("region %u x=%d y=%d", cx & 1, (short)Read16(0x586e), (short)Read16(0x5863));
+#endif
+            // WEBFC names the strip on both EGA pages. GAME-OV saves and
+            // restores the hidden page at the starport, even on cold load.
+            unsigned row = Read16(0xebfc) + 3;
+            unsigned offset = Read16(Read16(0x563a) + 2*row);
+            unsigned display = Read16(0x55e6), hidden = Read16(0x55d8);
+            GraphicsPageCopy(display, cx & 1 ? hidden : display, offset,
+                             cx & 1 ? display : hidden, offset, 0x2d0);
         }
         break;
 
@@ -2165,7 +2286,7 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             {
               printf("Error: pop empty C stack\n");
               PrintCallstacktrace(bx);
-              exit(1);
+              return ERROR;
             }
             bx = Read16(0x54b0)+3; // CXSP
             Write16(0x54b0, bx);
@@ -2180,7 +2301,10 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         break;
 
         case 0x75d7: // "CDEPTH"
-            Push(((0x6398 - Read16(0x54B0))&0xFF)/3);
+        {
+            Sf1Division depth = Sf1Divide((uint16_t)(0x6398 - Read16(0x54b0)),3,0,255);
+            Push(depth.quotient | (depth.remainder << 8)); // DIV CL leaves AH:AL
+        }
         break;
 
 // -------------------------------
@@ -2260,7 +2384,8 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         {
             unsigned short ax = Pop() + Read16(regbp);
 
-            if ((signed short int)ax >= (signed short int)Read16(regbp+2))
+            // JAE compares unsigned cells. (LOOP) and (+LOOP) use JGE.
+            if (ax >= Read16(regbp+2))
             {
                 // exit loop
                 regbp += 4;
@@ -2355,8 +2480,8 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             unsigned int cx = Pop();
             dx = Pop();
             //printf("neg: 0x%x 0x%x\n", cx, dx);
-            int x = (cx << 16) | dx;
-            x = -x;
+            uint32_t x = (cx << 16) | dx;
+            x = 0u - x;
             Push(x&0xFFFF);
             Push((x >> 16) & 0xFFFF);
             break;
@@ -2370,6 +2495,19 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             x = x << 4;
             Push(x&0xFFFF);
             Push((x>>16)&0xFFFF);
+            break;
+        }
+
+        case 0x4af3: // +BIT ( mask -- number of set bits in the 16-bit cell )
+        {
+            unsigned short mask = Pop();
+            unsigned count = 0;
+            while (mask)
+            {
+                count += mask & 1;
+                mask >>= 1;
+            }
+            Push(count);
             break;
         }
 
@@ -2412,9 +2550,9 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         case 0x12F7: Push(Pop() & Pop()); break; // AND
         case 0x1366: Push(Pop() ^ Pop()); break; // XOR
         case 0x0F74: Push(Pop() + Pop()); break; // "+"
-        case 0x4bc5: Push((signed short)((char)Read8(Pop()))); break; // "+-@" sign extend
+        case 0x4bc5: Push((signed short)((int8_t)Read8(Pop()))); break; // "+-@" sign extend
         case 0x0F94: bx = Pop(); Push(Pop() - bx); break; // "-"
-        case 0x0FB5: Push(Pop() * Pop()); break; // *
+        case 0x0FB5: Push((uint32_t)Pop() * Pop()); break; // *
         case 0x11C8: Push(-Pop()); break; // NEGATE
         case 0x1309: if (Pop() == 0) Push(1); else Push(0); break;// "NOT"
         case 0x128B: if (Pop() == 0) Push(1); else Push(0); break; // "0="
@@ -2439,7 +2577,15 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
 
         case 0x0BB0: Push(Read16(Pop())); break; // "@"
         case 0x0C94: bx = Pop(); Push(Read8(bx)); break; // "C@"
-        case 0x0BE1: bx = Pop(); Write16(bx, Pop()); break; // "!", "<!>"
+        case 0x0BE1: // "!", "<!>"
+            bx = Pop();
+            Write16(bx, Pop());
+            if (bx == 0x5648) // BUF-SEG is shared by >DISPLAY, >HIDDEN and >MAINVIEW.
+                GraphicsHiddenPage(Read8(0x5da3) && Read16(bx) == Read16(0x55d8)
+                                   ? Read16(bx) : 0);
+            if (bx == 0x563a) // YTABL selects VYTABLE or YTABLE
+                GraphicsSelectView(Read16(bx) == 0x66a4);
+            break;
         case 0x0C60: bx = Pop(); Write8(bx,Pop()&0xFF); break; // "C!"
 
         case 0x2EB8: // "L!"
@@ -2560,54 +2706,17 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             Push(ax);
         }
         break;
-        case 0x4892: break; // "CAPSON" Turn on caps
+        case 0x4892: Write8Long(0x40,0x17,0x40); break; // CAPSON
 
-        case 0x6cd6: // TODO E>CGA
-        printf("TODO E>CGA\n");
-        PrintCallstacktrace(bx);
-        PrintCStack();
-        exit(1);
-        // 0x6cd6: pop    dx
-        // 0x6cd7: and    dx,0F
-        // 0x6cda: push   sisar
-        // 0x6cdb: xor    ax,ax
-        // 0x6cdd: push   ax
-        // 0x6cde: mov    cx,0010
-        // 0x6ce1: std
-        // 0x6ce2: mov    si,4FDC
-        // 0x6ce5: lodsb
-        // 0x6ce6: and    ax,000F
-        // 0x6ce9: cmp    ax,dx
-        // 0x6ceb: jnz    6CF4
-        // 0x6ced: pop    ax
-        // 0x6cee: mov    ax,cx
-        // 0x6cf0: push   ax
-        // 0x6cf1: mov    cx,0001
-        // 0x6cf4: loop   6CE5
-        // 0x6cf6: pop    ax
-        // 0x6cf7: mov    si,4FBB
-        // 0x6cfa: add    si,ax
-        // 0x6cfc: dec    si
-        // 0x6cfd: lodsb
-        // 0x6cfe: pop    si
-        // 0x6cff: cld
-        // 0x6d00: push   ax
-        // 0x6d01: lodsw
-        // 0x6d02: mov    bx,ax
-        // 0x6d04: jmp    word ptr [bx]
-        break;
+        case 0x910f: // L@PIXEL
+        {
+            int y = Pop();
+            int x = Pop();
+            Push(GraphicsReadPixel(x, y));
+            break;
+        }
 
-        case 0x910f: // TODO L@PIXEL
-          //printf("L@PIXEL sp=0x%04x 0x%02x\n", regsp, Read8(0x910f));
-          //printf("0x%04x\n", Read16(0x910f+1));
-          //printf("0x%04x\n", Read16(0x910f+3));
-          //exit(1);
-          Pop();
-          Pop();
-          Push(0);
-        break;
-
-        case 0x4b17: // TODO EASY-BITS for SQRT
+        case 0x4b17: // EASY-BITS for SQRT
         {
           // 0x4b17: pop    cx
           // 0x4b18: pop    ax
@@ -2685,52 +2794,28 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
         }
         break;
 
-        case 0x992d: // "?INVIS"
+        case 0x992d: // ?INVIS
         {
-          unsigned short ax = 0;
-          dx = Pop();
-          if (dx < Read16(0x5B31)) ax |= 4; // BVIS
-          if ((short int)dx > (short int)Read16(0x5B22)) ax |= 8;
-          dx = Pop();
-          if (dx < Read16(0x5B3C)) ax |= 1; // LVIS
-          if ((short int)dx > (short int)Read16(0x5B26)) ax |= 2;
-
-          if (ax == 0)
-          {
-            ax++;
-          } else
-          {
-            ax = 0;
-          }
-          Push(ax);
-
-        // 0x992d: sub    ax,ax
-        // 0x992f: pop    dx
-        // 0x9930: cmp    dx,[5B31] // BVIS
-        // 0x9934: jns    9939
-        // 0x9936: or     ax,0004
-
-        // 0x9939: cmp    dx,[5B22] // W5B22
-        // 0x993d: jle    9942
-        // 0x993f: or     ax,0008
-
-        // 0x9942: pop    dx
-        // 0x9943: cmp    dx,[5B3C] // LVIS
-        // 0x9947: jns    994C
-        // 0x9949: or     ax,0001
-
-        // 0x994c: cmp    dx,[5B26] // W5B26
-        // 0x9950: jle    9955
-        // 0x9952: or     ax,0002
-
-        // 0x9955: or     ax,ax
-        // 0x9957: jnz    995C
-        // 0x9959: inc    ax
-        // 0x995a: jmp    995E
-        // 0x995c: xor    ax,ax
-        // 0x995e: push   ax
+            uint16_t y = Pop();
+            uint16_t x = Pop();
+            // JNS tests the wrapped difference, while JLE includes overflow.
+            Push((int16_t)(y - Read16(0x5b31)) >= 0 &&
+                 (int16_t)y <= (int16_t)Read16(0x5b22) &&
+                 (int16_t)(x - Read16(0x5b3c)) >= 0 &&
+                 (int16_t)x <= (int16_t)Read16(0x5b26));
+            break;
         }
-        break;
+
+        case 0xeb4a: // PRMSAV
+        case 0xeb72: // PRMLOD
+        case 0xebaa: // RETSAV
+        case 0xebd2: // RETJMP
+            if (Read16(0x55a5) != 0x8f71) return ERROR;
+            Sf1StackWord(mem, ds, addr, &regsp, &regbp, &regsi, &regdi);
+#ifdef SDL
+            if (addr == 0xebd2) ReplayLog("resume si=%04x bp=%04x",regsi,regbp);
+#endif
+            break;
 
         // ------- fract-ov operations -------
         case 0xe770: FRACT_FILLARRAY(); break;
@@ -2741,7 +2826,6 @@ enum RETURNCODE Call(unsigned short addr, unsigned short bx)
             printf("unknown opcode 0x%04x at si = 0x%04x\n", addr, regsi);
             PrintCallstacktrace(bx);
             fflush(stdout);
-            GraphicsGetChar();
             return ERROR;
         break;
     }
@@ -2762,37 +2846,12 @@ void SaveSTARFLT()
     fclose(fp);
 }
 
-void LoadSTARFLT()
+static int LoadSTARFLT(void)
 {
-    FILE *fp;
-    int ret;
     memset(mem, 0, 0x10000);
-    fp = fopen(FILESTAR0, "rb");
-    if (fp == NULL)
-    {
-        fprintf(stderr, "Error: Cannot find file %s\n", FILESTAR0);
-        exit(1);
-    }
-    ret = fread(&mem[0x100], FILESTAR0SIZE, 1, fp);
-    fclose(fp);
-
-    fp = fopen(FILESTARA, "rb");
-    if (fp == NULL)
-    {
-        fprintf(stderr, "Cannot open file %s\n", FILESTARA);
-        exit(1);
-    }
-    ret = fread(STARA, 256000, 1, fp);
-    fclose(fp);
-
-    fp = fopen(FILESTARB, "rb");
-    if (fp == NULL)
-    {
-        fprintf(stderr, "Cannot open file %s\n", FILESTARB);
-        exit(1);
-    }
-    ret = fread(STARB, 362496, 1, fp);
-    fclose(fp);
+    return TryReadReference(FILESTAR0, mem + 0x100, FILESTAR0SIZE) &&
+           TryReadReference(FILESTARA, STARA, sizeof STARA) &&
+           TryReadReference(FILESTARB, STARB, sizeof STARB);
 }
 
 void EnableDebug()
@@ -2829,10 +2888,25 @@ enum RETURNCODE Step()
     return ret;
 }
 
-void InitEmulator()
+int InitEmulator(void)
 {
+#ifdef SDL
+    planetWords = 0;
+#endif
     regbp = 0xd4a7 + 0x100 + 0x80; // call stack
     regsp = 0xd4a7 + 0x100;  // initial parameter stack
-    LoadSTARFLT();
+    if (!LoadSTARFLT()) return 0;
+    useToolNames = 0;
+    // Initial BIOS/DOS values. Guest installs must be visible to (!OLD).
+    Write16Long(0, 0x410, 0xd426);
+    Write16Long(0, 0, 0x1060);
+    Write16Long(0, 2, 0xf000);
+    Write16Long(0, 9*4, 0xe987);
+    Write16Long(0, 9*4+2, 0xf000);
+    Write16Long(0, 0x1b*4, 0x1060);
+    Write16Long(0, 0x1b*4+2, 0xf000);
+    Write16Long(0, 0x24*4, 0x110);
+    Write16Long(0, 0x24*4+2, 0x118);
     memset(inputbuffer, 0, sizeof(inputbuffer));
+    return 1;
 }

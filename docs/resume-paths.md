@@ -107,8 +107,7 @@ exercise the arithmetic independently of BIOS interrupt delivery.
 | 8000 | 55 | 0000:0010 | 23 |
 | fc00 | 55 | ffff:fff1 | 54 |
 
-[SF1 SDL TIME](../src/emul/call.c#L1705) replaces both words with host
-milliseconds and clears 0193. The next read therefore loses a guest
-clock restoration. Use these cases as reference vectors for the future
-clock adapter. Full calibration still requires interrupt cadence, CPU
-work between samples and [audio timing measurements](timing.md).
+The [SF1 clock](../src/emul/guest_time.h) now uses these cells and
+passes differential tests against both programs, including three extra
+rounding cases and two interrupt paths per game. See the [first timing
+measurements](timing.md) for calibration and remaining limitations.

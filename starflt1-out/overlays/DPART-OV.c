@@ -13,7 +13,7 @@
 // =================================
 //          HIBEEP  codep:0x2214 wordp:0xef66 size:0x0002 C-string:'HIBEEP'
 //          LOBEEP  codep:0x2214 wordp:0xef6a size:0x0002 C-string:'LOBEEP'
-//         PHRASE$  codep:0x744d wordp:0xef6e size:0x0003 C-string:'PHRASE_do_'
+//   ?ENCOUNTER-ON  codep:0x744d wordp:0xef6e size:0x0003 C-string:'IsENCOUNTER_dash_ON'
 //      MESSPREFIX  codep:0x224c wordp:0xef73 size:0x0093 C-string:'MESSPREFIX'
 //           WF008  codep:0x224c wordp:0xf008 size:0x0016 C-string:'WF008'
 //           WF020  codep:0x224c wordp:0xf020 size:0x0004 C-string:'WF020'
@@ -156,9 +156,9 @@ const unsigned short int cc_LOBEEP = 0xef6a; // LOBEEP
 // 0xef6a: dw 0x0fa0
 
 // ================================================
-// 0xef6c: WORD 'PHRASE$' codep=0x744d wordp=0xef6e
+// 0xef6c: WORD '?ENCOUNTER-ON' codep=0x744d wordp=0xef6e
 // ================================================
-IFieldType PHRASE_do_ = {ENCOUNTERIDX, 0x1b, 0x01};
+IFieldType IsENCOUNTER_dash_ON = {ENCOUNTERIDX, 0x1b, 0x01};
 
 // ================================================
 // 0xef71: WORD 'MESSPREFIX' codep=0x224c wordp=0xef73 params=0 returns=4
@@ -723,7 +723,7 @@ void WF39D() // WF39D
     if (Pop() != 0)
     {
       Push(0);
-      Push(0x63ef+PHRASE_do_.offset); // PHRASE$<IFIELD>
+      Push(0x63ef+IsENCOUNTER_dash_ON.offset); // ?ENCOUNTER-ON<IFIELD>
       C_ex_(); // C!
     }
   }

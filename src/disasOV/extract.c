@@ -1,3 +1,4 @@
+#include "../reference_input.h"
 #include<stdio.h>
 #include<stdlib.h>
 #include<string.h>
@@ -13,26 +14,8 @@ unsigned char STARB[362496];
 
 void InitExtract()
 {
-  FILE *fp;
-  int ret;
-  //printf("Load files\n");
-  fp = fopen(FILESTARA, "rb");
-  if (fp == NULL)
-  {
-      fprintf(stderr, "Cannot open file %s\n", FILESTARA);
-      exit(1);
-  }
-  ret = fread(STARA, 256000, 1, fp);
-  fclose(fp);
-
-  fp = fopen(FILESTARB, "rb");
-  if (fp == NULL)
-  {
-      fprintf(stderr, "Cannot open file %s\n", FILESTARB);
-      exit(1);
-  }
-  ret = fread(STARB, 362496, 1, fp);
-  fclose(fp);
+    ReadReference(FILESTARA, STARA, sizeof STARA);
+    ReadReference(FILESTARB, STARB, sizeof STARB);
 }
 
 void SortDirectory()
@@ -178,6 +161,11 @@ unsigned char* Extract(int fileidx, int *size)
         filedata = STARA;
     }
     int l = ((de->end - de->start)+1)*16;
+    int capacity = filedata == STARA ? sizeof STARA : sizeof STARB;
+    if (l <= 0 || start > capacity - l) {
+        fprintf(stderr, "Invalid disk range for directory idx=%i\n", fileidx);
+        exit(EXIT_FAILURE);
+    }
     *size = l;
     return &filedata[start];
 }
@@ -196,6 +184,10 @@ char* ExtractRecord(int fileidx, int recordidx)
     } else
     {
         filedata = STARA;
+    }
+    if (!de->blocksize || recordidx < 0) {
+        fprintf(stderr, "Invalid record size or index for directory idx=%i\n", fileidx);
+        exit(EXIT_FAILURE);
     }
     // code in RECADD
     int offset = start & (~0x3FF);
@@ -234,6 +226,11 @@ char* ExtractRecord(int fileidx, int recordidx)
     }
 */
 
+    int capacity = filedata == STARA ? sizeof STARA : sizeof STARB;
+    if (offset + sp2 > capacity - de->blocksize) {
+        fprintf(stderr, "Record outside disk for directory idx=%i\n", fileidx);
+        exit(EXIT_FAILURE);
+    }
     return &filedata[offset+sp2];
 /*
     fseek(file, offset+sp2, SEEK_SET);
@@ -253,9 +250,14 @@ void ExtractOverlay(int ovidx, OVLHeader *head, unsigned char *mem)
     head->size = 0;
     head->buf = (unsigned char*)Extract(overlays[ovidx].id, &head->size);
 
+    if (head->size < 18 || (head->buf[0] | (head->buf[1]<<8)) !=
+            GetDirByIdx(overlays[ovidx].id)->start) {
+        fprintf(stderr, "Invalid overlay header for directory idx=%i\n", overlays[ovidx].id);
+        exit(EXIT_FAILURE);
+    }
     head->storeofs = head->buf[0x4] | (head->buf[0x5]<<8);
     head->ovlsize = (head->buf[0x2] | (head->buf[0x3]<<8))*16;
-    if (head->ovlsize != head->size)
+    if (head->ovlsize != head->size || head->storeofs + head->size > 0x10000)
     {
       fprintf(stderr, "sizes don't match for directory idx=%i\n", overlays[ovidx].id);
       exit(1);

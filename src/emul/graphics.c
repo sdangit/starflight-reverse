@@ -1,8 +1,11 @@
 #ifdef SDL
 #include<SDL.h>
+#include "replay.h"
 static SDL_Window *window;
+SDL_Window *GraphicsWindow(void) { return window; }
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
+static int deferPresentation, dirty;
 #endif
 
 #include<stdio.h>
@@ -17,15 +20,34 @@ static SDL_Texture *texture;
 #define GAME_WIDTH 160
 #define GAME_HEIGHT 200
 static int graphicsMode;
-// |EGA transfers 0x2d0 bytes at 40 bytes per EGA scanline.
-enum { PORT_ROWS = 18 };
-static uint32_t portBackground[PORT_ROWS * 2 * WIDTH];
-static int savedTop = -1;
+// BLD-MV builds 120 rows of 18 planar bytes (72 logical pixels).
+enum { VIEW_WIDTH = 72, VIEW_HEIGHT = 120 };
+static unsigned char view[VIEW_HEIGHT][VIEW_WIDTH];
+static int drawingView, pendingPlots;
+// EGA offscreen memory uses four palette indices per planar byte.
+// >HIDDEN draws into the same storage later read by SCR-RES.
+static unsigned char pages[65536][4];
+static unsigned hiddenSegment;
 
-uint32_t* pixels;
+void GraphicsHiddenPage(unsigned segment)
+{
+    hiddenSegment = segment;
+}
 
-int cursorx = 0;
-int cursory = 0;
+static unsigned char *hiddenPixel(int x, int y)
+{
+    unsigned address = (uint16_t)(16*hiddenSegment + 40*(GAME_HEIGHT-1-y) + x/4);
+    return &pages[address][x%4];
+}
+static uint32_t *pixels;
+
+GuestFrame GraphicsFrame(void)
+{
+    if (!pixels) return (GuestFrame){0};
+    return (GuestFrame){pixels, WIDTH, graphicsMode ? GAME_HEIGHT * 2 : 200,
+                        WIDTH * sizeof(*pixels)};
+}
+
 
 int colortable[16] =
 {
@@ -47,7 +69,7 @@ int colortable[16] =
 0xFFFFFF,
 };
 
-static char vgafont8[256*8] =
+static const unsigned char vgafont8[256*8] =
 {
 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
 0x7e,0x81,0xa5,0x81,0xbd,0x99,0x81,0x7e,
@@ -307,68 +329,81 @@ static char vgafont8[256*8] =
 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
 };
 
-static int GraphicsInitThread(void *ptr)
+int GraphicsInit(void)
 {
 #ifdef SDL
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) goto failed;
 #ifdef STARFLT2
-    const char *title = "Starflight 2 (VGA) - RAM only";
+    const char *title = "Starflight 2 (VGA)";
 #else
-    const char *title = "Starflight 1 - RAM only";
+    const char *title = "Starflight 1";
 #endif
-    window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, WIDTH, HEIGHT, SDL_WINDOW_SHOWN);
-    if (window == NULL)
-    {
-        printf("SDL_CreateWindow Error: %s", SDL_GetError());
-        SDL_Quit();
-        return 0;
-    }
-
+    window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+                              WIDTH, HEIGHT, SDL_WINDOW_SHOWN);
+    if (!window) goto failed;
     renderer = SDL_CreateRenderer(window, -1, 0);
-    if (renderer == NULL)
-    {
-        printf("SDL_CreateRenderer Error: %s", SDL_GetError());
-        SDL_Quit();
-        return 0;
-    }
-
-    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, WIDTH, HEIGHT);
-    if (texture == NULL)
-    {
-        printf("SDL_CreateTexture Error: %s", SDL_GetError());
-        SDL_Quit();
-        return 0;
-    }
+    if (!renderer) goto failed;
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC,
+                                WIDTH, HEIGHT);
+    if (!texture) goto failed;
 #endif
     pixels = malloc(WIDTH * HEIGHT * sizeof(uint32_t));
-    if (!pixels) exit(1);
+    if (!pixels) {
+        fprintf(stderr,"Cannot allocate framebuffer\n");
+        GraphicsQuit();
+        return 0;
+    }
     GraphicsClear(0);
+    return 1;
+#ifdef SDL
+failed:
+    fprintf(stderr,"SDL video setup failed: %s\n",SDL_GetError());
+    GraphicsQuit();
     return 0;
+#endif
 }
 
-void GraphicsInit()
-{
 #ifdef SDL
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0)
-    {
-        fprintf(stderr,"SDL_Init Error: %s\n", SDL_GetError());
-        exit(1);
-    }
+unsigned GraphicsFingerprint(void)
+{
+    return ReplayHash(pixels, WIDTH * HEIGHT * sizeof(*pixels));
+}
 #endif
-    GraphicsInitThread(NULL);
-    if (!pixels) exit(1);
+
+void GraphicsFlushPlots(void)
+{
+    if (pendingPlots) GraphicsUpdate();
 }
 
 void GraphicsUpdate()
 {
+    if (drawingView || hiddenSegment) return;
+    pendingPlots = 0;
 #ifdef SDL
-    SDL_UpdateTexture(texture, NULL, pixels, WIDTH * sizeof(uint32_t));
-    SDL_RenderClear(renderer);
-    SDL_Rect source = {0, 0, WIDTH, graphicsMode ? GAME_HEIGHT * 2 : 200};
-    SDL_RenderCopy(renderer, texture, &source, NULL);
-    SDL_RenderPresent(renderer);
-    SDL_PumpEvents();
+    if (replaying) return;
+    dirty = 1;
+    if (!deferPresentation) GraphicsPresentFrame();
 #endif
 }
+
+#ifdef SDL
+// SF1 may emit many characters, lines and blits in one guest millisecond.
+// Keep their guest writes immediate and upload once per display interval.
+void GraphicsDeferPresentation(void) { deferPresentation = 1; }
+
+int GraphicsPresentFrame(void)
+{
+    if (!dirty) return 0;
+    GuestFrame frame = GraphicsFrame();
+    SDL_Rect source = {0, 0, frame.width, frame.height};
+    if (SDL_UpdateTexture(texture,&source,frame.pixels,frame.bytesPerRow) ||
+        SDL_RenderClear(renderer) || SDL_RenderCopy(renderer,texture,&source,NULL))
+        return 0;
+    SDL_RenderPresent(renderer);
+    dirty = 0;
+    return 1;
+}
+#endif
 
 void GraphicsWait()
 {
@@ -390,55 +425,30 @@ void GraphicsWait()
 void GraphicsQuit()
 {
 #ifdef SDL
-    SDL_DestroyTexture(texture);
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroyWindow(window);
+    dirty = deferPresentation = 0;
+    if (texture) SDL_DestroyTexture(texture);
+    if (renderer) SDL_DestroyRenderer(renderer);
+    if (window) SDL_DestroyWindow(window);
+    texture = NULL;
+    renderer = NULL;
+    window = NULL;
     SDL_Quit();
 #endif
     free(pixels);
     pixels = NULL;
 }
 
-void GraphicsSetCursor(int x, int y)
+// The guest owns the cursor, wrapping and scrolling. Each text cell
+// contains a character followed by an attribute in the 80 by 25 page.
+void GraphicsTextCells(const unsigned char *page, unsigned first, unsigned count)
 {
-    cursorx = x;
-    cursory = y;
-}
-
-void GraphicsCarriageReturn()
-{
-    cursorx = 0;
-    cursory++;
-}
-
-void GraphicsChar(unsigned char s)
-{
-    if ((unsigned)cursorx >= WIDTH / 8 || (unsigned)cursory >= HEIGHT / 8) return;
-    for(int jj=0; jj<8; jj++)
-    {
-        int offset = ((int)s)*8 + jj;
-        for(int ii=0; ii<8; ii++)
-        {
-            int color = 0;
-            if ((vgafont8[offset]) & (1<<(7-ii)))
-            {
-                color = 0xFFFFFFFF;
-            }
-            pixels[(cursory*8+jj) * 640 + (cursorx*8+ii)] = color;
-        }
-    }
-    cursorx++;
-    if (cursorx >=80)
-    {
-        GraphicsCarriageReturn();
-    }
-}
-
-void GraphicsText(char *s, int n)
-{
-    for(int i=0; i<n; i++)
-    {
-        GraphicsChar(s[i]);
+    if (!pixels || graphicsMode || first >= 80*25) return;
+    for (unsigned i = first; i < 80*25 && i-first < count; i++) {
+        unsigned x = (i%80)*8, y = (i/80)*8;
+        const unsigned char *glyph = vgafont8 + 8*page[2*i];
+        for (unsigned row = 0; row < 8; row++)
+            for (unsigned col = 0; col < 8; col++)
+                pixels[(y+row)*WIDTH+x+col] = glyph[row] & (0x80 >> col) ? 0xffffffff : 0;
     }
     GraphicsUpdate();
 }
@@ -446,35 +456,79 @@ void GraphicsText(char *s, int n)
 // 0 = text, 1 = ega graphics
 void GraphicsMode(int mode)
 {
-    savedTop = -1;
+    drawingView = pendingPlots = 0;
+    hiddenSegment = 0;
+    memset(pages, 0, sizeof pages);
     graphicsMode = mode;
-    GraphicsSetCursor(0, 0);
     GraphicsClear(0);
 }
 
 void GraphicsClear(int color)
 {
-    //memset(pixels, 0, WIDTH * HEIGHT * sizeof(uint32_t));
+    GraphicsClearBuffer(color);
+    GraphicsUpdate();
+}
+
+void GraphicsSelectView(int enabled)
+{
+    drawingView = enabled;
+}
+
+void GraphicsClearBuffer(int color)
+{
+    if (drawingView)
+    {
+        memset(view, color & 15, sizeof view);
+        return;
+    }
+    if (hiddenSegment)
+    {
+        for (unsigned i = 0; i < 0x2000; i++)
+            memset(pages[(uint16_t)(16*hiddenSegment+i)], color & 15, 4);
+        return;
+    }
     for(int i=0; i<WIDTH*HEIGHT; i++)
     {
         pixels[i] = colortable[color&0xF];
     }
-    GraphicsUpdate();
 }
 
 
 // EGA game coordinates start at the bottom left. Each game pixel covers
 // four columns and two rows of the host framebuffer.
+int GraphicsReadPixel(int x, int y)
+{
+    if ((unsigned)x >= GAME_WIDTH || (unsigned)y >= GAME_HEIGHT) return 0;
+    if (drawingView)
+        return x < VIEW_WIDTH && y < VIEW_HEIGHT ? view[y][x] : 0;
+    if (hiddenSegment) return *hiddenPixel(x,y);
+    uint32_t pixel = pixels[(GAME_HEIGHT - 1 - y) * 2 * WIDTH + x * 4];
+    for (int i = 0; i < 16; i++)
+        if (pixel == (uint32_t)colortable[i]) return i;
+    return 0;
+}
+
 static void plot(int x, int y, int color, int xormode)
 {
     if ((unsigned)x >= GAME_WIDTH || (unsigned)y >= GAME_HEIGHT) return;
+    if (drawingView)
+    {
+        if (x < VIEW_WIDTH && y < VIEW_HEIGHT)
+            view[y][x] = (color & 15) ^ (xormode ? view[y][x] : 0);
+        return;
+    }
+    if (hiddenSegment)
+    {
+        unsigned char *pixel = hiddenPixel(x,y);
+        *pixel = (color & 15) ^ (xormode ? *pixel : 0);
+        return;
+    }
     uint32_t *dst = pixels + (GAME_HEIGHT - 1 - y) * 2 * WIDTH + x * 4;
     unsigned index = color & 15;
     if (xormode)
     {
         // XOR palette indices, since the EGA palette is not linear in RGB.
-        for (int i = 0; i < 16; i++)
-            if (*dst == (uint32_t)colortable[i]) { index ^= i; break; }
+        index ^= GraphicsReadPixel(x, y);
     }
     for (int i = 0; i < 4; i++)
         dst[i] = dst[WIDTH + i] = colortable[index];
@@ -483,6 +537,28 @@ static void plot(int x, int y, int color, int xormode)
 void GraphicsPixel(int x, int y, int color)
 {
     plot(x, y, color, 0);
+}
+
+// LPLOT drives the port dissolve. Batch its points until retrace. PLOT
+// also runs during hidden-page restoration and waits for DISPLAY-WAIT.
+void GraphicsPlot(int x, int y, int color, int xormode)
+{
+    plot(x, y, color, xormode);
+    if (!drawingView && !hiddenSegment) pendingPlots = 1;
+}
+
+void GraphicsShowView(void)
+{
+    int previous = drawingView;
+    unsigned previousSegment = hiddenSegment;
+    drawingView = 0;
+    hiddenSegment = 0;
+    for (int y = 0; y < VIEW_HEIGHT; y++)
+        for (int x = 0; x < VIEW_WIDTH; x++)
+            GraphicsPixel(x + 4, y + 72, view[y][x]);
+    GraphicsUpdate();
+    drawingView = previous;
+    hiddenSegment = previousSegment;
 }
 
 void GraphicsLine(int x1, int y1, int x2, int y2, int color, int xormode)
@@ -527,6 +603,20 @@ void GraphicsCopyBlock(int left, int top, int right, int bottom, int dstX, int d
     // Scroll overlapping rectangles in the direction that preserves unread rows.
     int width = right - left + 1;
     if (left < 0 || dstX < 0 || width <= 0) return;
+    if (drawingView)
+    {
+        if (left >= VIEW_WIDTH || dstX >= VIEW_WIDTH) return;
+        if (width > VIEW_WIDTH - left) width = VIEW_WIDTH - left;
+        if (width > VIEW_WIDTH - dstX) width = VIEW_WIDTH - dstX;
+        for (int i = 0; i <= top - bottom; i++)
+        {
+            int y = dstY > top ? top - i : bottom + i;
+            int target = y + dstY - top;
+            if ((unsigned)y < VIEW_HEIGHT && (unsigned)target < VIEW_HEIGHT)
+                memmove(view[target] + dstX, view[y] + left, width);
+        }
+        return;
+    }
     if (width > GAME_WIDTH - left) width = GAME_WIDTH - left;
     if (width > GAME_WIDTH - dstX) width = GAME_WIDTH - dstX;
     if (width <= 0) return;
@@ -535,6 +625,13 @@ void GraphicsCopyBlock(int left, int top, int right, int bottom, int dstX, int d
         int y = dstY > top ? top - i : bottom + i;
         int target = y + dstY - top;
         if ((unsigned)y >= GAME_HEIGHT || (unsigned)target >= GAME_HEIGHT) continue;
+        if (hiddenSegment)
+        {
+            unsigned char line[GAME_WIDTH];
+            for (int j = 0; j < width; j++) line[j] = *hiddenPixel(left+j,y);
+            for (int j = 0; j < width; j++) *hiddenPixel(dstX+j,target) = line[j];
+            continue;
+        }
         for (int row = 0; row < 2; row++)
             memmove(pixels + ((GAME_HEIGHT - 1 - target) * 2 + row) * WIDTH + dstX * 4,
                     pixels + ((GAME_HEIGHT - 1 - y) * 2 + row) * WIDTH + left * 4,
@@ -543,101 +640,201 @@ void GraphicsCopyBlock(int left, int top, int right, int bottom, int dstX, int d
     GraphicsUpdate();
 }
 
-void GraphicsPortRegion(int top, int restore)
+#ifdef STARFLT1
+// One EGA address covers four logical pixels across all four planes.
+// Keep offscreen transfers separate from the 72x120 cockpit view.
+void GraphicsPageCopy(unsigned display, unsigned from, unsigned src,
+                      unsigned to, unsigned dst, unsigned length)
 {
-    // Copy the full strip before the sprite and its animated detail are drawn.
-    // A vertical step can change the next save position.
-    if (restore)
-    {
-        if (savedTop < 0) return;
-        top = savedTop;
-    }
-    savedTop = restore ? -1 : top;
-    for (int i = 0; i < PORT_ROWS; i++)
-    {
-        int y = top - i;
-        if ((unsigned)y >= GAME_HEIGHT) continue;
-        uint32_t *display = pixels + (GAME_HEIGHT - 1 - y) * 2 * WIDTH;
-        uint32_t *hidden = portBackground + i * 2 * WIDTH;
-        if (restore) memcpy(display, hidden, 2 * WIDTH * sizeof(*pixels));
-        else memcpy(hidden, display, 2 * WIDTH * sizeof(*pixels));
-    }
-    // The following sprite blit presents the completed frame.
-}
-
-int keyinbuffer = -1;
-
-#ifdef SDL
-unsigned short GetKey(int sym)
-{
-    if (sym == SDLK_LEFT)
-    {
-        return 331;
-    }
-    if (sym == SDLK_RIGHT)
-    {
-        return 333;
-    }
-    if (sym == SDLK_UP)
-    {
-        return 328;
-    }
-    if (sym == SDLK_DOWN)
-    {
-        return 336;
-    }
-    return sym;
-}
-#endif
-
-unsigned short GraphicsGetChar()
-{
-#ifdef SDL
-    if (keyinbuffer > 0)
-    {
-        int temp = keyinbuffer;
-        keyinbuffer = -1;
-        return temp;
-    }
-    GraphicsUpdate();
-    SDL_Event event;
-    while(1)
-    {
-        if (!SDL_WaitEvent(&event)) continue;
-        switch (event.type)
-        {
-            case SDL_QUIT:
-                GraphicsQuit();
-                exit(1);
-            case SDL_KEYDOWN:
-                return GetKey(event.key.keysym.sym);
+    int previous = drawingView;
+    unsigned previousSegment = hiddenSegment;
+    drawingView = 0;
+    hiddenSegment = 0;
+    for (unsigned i = 0; i < length; i++) {
+        unsigned a = (uint16_t)(16*from+src+i), b = (uint16_t)(16*to+dst+i);
+        unsigned s = (uint16_t)(src+i), d = (uint16_t)(dst+i);
+        for (int j = 0; j < 4; j++) {
+            int color = from == display && s < 8000 ?
+                GraphicsReadPixel((s%40)*4+j,199-s/40) : pages[a][j];
+            pages[b][j] = color;
+            if (to == display && d < 8000)
+                GraphicsPixel((d%40)*4+j,199-d/40,color);
         }
     }
-
-#else
-    return getchar();
-#endif
+    if (to == display) GraphicsUpdate();
+    drawingView = previous;
+    hiddenSegment = previousSegment;
 }
+
+// Only the Tandy palette writes in GAME-OV have direct P! sites.
+// Keep adapter register state local to the emulator.
+static unsigned char tandyIndex, tandy[32], egaIndex, ega[256];
+void GraphicsPortWrite(unsigned port, unsigned value)
+{
+    if (port == 0x3da) tandyIndex = value & 31;
+    if (port == 0x3de) tandy[tandyIndex] = value;
+    if (port == 0x3ce) egaIndex = value;
+    if (port == 0x3cf) ega[egaIndex] = value;
+}
+
+unsigned GraphicsPortRead(unsigned port)
+{
+    if (port == 0x3de) return tandy[tandyIndex];
+    if (port == 0x3ce) return egaIndex;
+    if (port == 0x3cf) return ega[egaIndex];
+    return 0xff;
+}
+#endif
+
+#ifdef SDL
+// SDL repeats can arrive much faster than one movement animation. Retain
+// physical presses, but generate a held direction only on a guest read.
+enum { KEY_CAPACITY = 32 };
+// DOSBox Staging typematic. The guest checks for another direction at
+// the end of each flight step and clears its acceleration on an empty poll.
+enum { FIRST_REPEAT_MS = 500, REPEAT_MS = 33 };
+static unsigned short presses[KEY_CAPACITY], held;
+static unsigned queued;
+static int xkey;
+
+void GraphicsXKey(int installed) { xkey = installed; }
+
+static int isDirection(unsigned code)
+{
+    return code == 328 || code == 331 || code == 333 || code == 336;
+}
+static Uint32 inputTime, repeatAt;
+
+static unsigned short arrow(SDL_Keycode sym)
+{
+    switch (sym)
+    {
+        case SDLK_LEFT: return 331;
+        case SDLK_RIGHT: return 333;
+        case SDLK_UP: return 328;
+        case SDLK_DOWN: return 336;
+        default: return 0;
+    }
+}
+
+static unsigned short translate(const SDL_Keysym *key)
+{
+    SDL_Keycode sym = key->sym;
+    if (sym == SDLK_KP_ENTER) return 13;
+    // Both games toggle guest sound on ASCII DC3, including CLICK's wait.
+    if (sym == SDLK_s && (key->mod & KMOD_CTRL)) return 0x13;
+#ifdef STARFLT2
+    if (sym >= SDLK_F1 && sym <= SDLK_F10) return 256 + 59 + sym - SDLK_F1;
+    if (sym <= 0 || sym >= 128) return 0;
+    if ((key->mod & KMOD_SHIFT) && SDL_isalpha(sym)) sym = SDL_toupper(sym);
+    if ((key->mod & KMOD_CTRL) && SDL_isalpha(sym)) sym &= 31;
+#endif
+    return sym;
+}
+
+static void direction(unsigned short code, int down)
+{
+    if (!down) {
+        if (code == held) held = 0;
+        return;
+    }
+    if (code == held) return;
+    // XKEYINT moves the BIOS head to its tail on key-down. Apply this
+    // to consecutive directions only, keeping text and actions ordered.
+    if (xkey && queued && isDirection(presses[queued-1])) queued--;
+    held = code;
+    repeatAt = inputTime + FIRST_REPEAT_MS;
+    if (queued < KEY_CAPACITY) presses[queued++] = code;
+}
+
+void GraphicsReplayInput(unsigned milliseconds)
+{
+    inputTime = milliseconds;
+    int code = ReplayDirection();
+    if (code) direction(abs(code),code > 0);
+}
+
+static void (*inputObserver)(unsigned, int);
+
+void GraphicsObserveInput(void (*observer)(unsigned, int))
+{
+    inputObserver = observer;
+}
+
+// Zero cancels pending input on focus loss. Negative codes release arrows.
+void GraphicsInput(unsigned milliseconds, int code)
+{
+    inputTime = milliseconds;
+    if (inputObserver) inputObserver(milliseconds, code);
+    if (!code) held = queued = 0;
+    else if (isDirection(abs(code))) direction(abs(code),code > 0);
+    else if (code > 0 && queued < KEY_CAPACITY) presses[queued++] = code;
+}
+
+// Run even while the guest is animating, waiting for retrace or in a delay.
+int GraphicsPollInput(unsigned milliseconds)
+{
+    inputTime = milliseconds;
+    SDL_Event e;
+    while (SDL_PollEvent(&e))
+    {
+        if (e.type == SDL_QUIT) return 0;
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+        {
+            GraphicsInput(milliseconds,0);
+            continue;
+        }
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_EXPOSED) {
+            dirty = 1;
+            continue;
+        }
+        if (e.type != SDL_KEYDOWN && e.type != SDL_KEYUP) continue;
+        unsigned short code = arrow(e.key.keysym.sym);
+        if (code) {
+            if (!e.key.repeat) GraphicsInput(milliseconds,e.type == SDL_KEYDOWN ? code : -code);
+        } else if (e.type == SDL_KEYDOWN) {
+            code = translate(&e.key.keysym);
+            if (code) GraphicsInput(milliseconds,code);
+        }
+    }
+    return 1;
+}
+#endif
 
 int GraphicsCharsInBuffer()
 {
 #ifdef SDL
-    if (keyinbuffer > 0) return 1;
-    SDL_Event event;
-    if (!SDL_WaitEventTimeout(&event, 1)) return 0;
-    if (event.type == SDL_QUIT)
-    {
-        GraphicsQuit();
-        exit(0);
-    }
-    if (event.type == SDL_KEYDOWN)
-    {
-        keyinbuffer = GetKey(event.key.keysym.sym);
-        return 1;
-    }
-#endif
+    return queued || (held && SDL_TICKS_PASSED(inputTime, repeatAt));
+#else
     return 0;
+#endif
 }
+
+unsigned short GraphicsReadKey(int peek)
+{
+#ifdef SDL
+    if (queued)
+    {
+        unsigned short code = presses[0];
+        if (!peek)
+        {
+            memmove(presses, presses + 1, (--queued) * sizeof(*presses));
+            if (code == held) repeatAt = inputTime + FIRST_REPEAT_MS;
+        }
+        return code;
+    }
+    if (!GraphicsCharsInBuffer()) return 0;
+    if (!peek) {
+        // Keep the repeat clock independent of guest work, dropping missed
+        // pulses. Unsigned subtraction also handles the SDL tick wrap.
+        repeatAt += ((inputTime - repeatAt) / REPEAT_MS + 1) * REPEAT_MS;
+    }
+    return held;
+#else
+    return 0;
+#endif
+}
+
 
 void GraphicsSave(char *filename)
 {
@@ -679,8 +876,8 @@ void GraphicsVGA(const unsigned char *screen, const unsigned char *dac, int mode
             memcpy(row+WIDTH,row,WIDTH*sizeof(*pixels));
         }
     } else {
-        GraphicsSetCursor(0,0);
-        for (int i=0;i<80*25;i++) GraphicsChar(screen[2*i]);
+        GraphicsTextCells(screen,0,80*25);
+        return;
     }
     GraphicsUpdate();
 }

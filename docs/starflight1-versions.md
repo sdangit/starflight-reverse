@@ -97,8 +97,8 @@ are differing byte positions relative to untagged TDC.
 
 **[a1]** has a populated SAVE region. In the other eight sets every SAVE
 byte is a space. SAVE and INSTANCE account for 96,629 differences (94.9%).
-This is consistent with prior play. INSTANCE also contains initial world data,
-so the comparison cannot attribute every difference there to gameplay.
+A staged demo scenario could account for the populated records. INSTANCE
+also contains initial world data, so differences alone cannot prove prior play.
 The remaining 5,206 bytes include changes to code overlays. The
 [DOS save audit](save-compatibility.md) confirmed writes to overlay variables
 and stack buffers during play. The populated [a1] pair has zero timestamps
@@ -110,6 +110,59 @@ and save flags. Its loadability remains unverified. See the
 the extra `tdc/STARB.CO_` byte for byte. The two STARB.COM files differ
 only at offsets 361,445 and 361,446 inside STP-OV. The two STARFLT.COM
 executables differ at 14 byte positions, excluded from the table above.
+
+## What the TDC alternates appear to be
+
+The [Total DOS Collection naming convention](https://github.com/MobyGamer/total-dos-launcher/blob/master/tdc%20naming%20conventions.txt)
+uses [a1] and [a2] to distinguish alternate copies. The numbers establish
+neither release order nor a publisher version.
+
+- **[a1] looks like a demo build.** Only this executable contains
+  `STARFLIGHT DEMO OVER` (file offset 54,233). The populated STARA.COM
+  SAVE image also contains the Forth name `END.DEMO` (final letter has
+  its high bit set) and the same message. The ship at STARB.COM 0x96f0
+  is COOL DOG, with six named crew and 80,560 credits. A prepared scenario
+  is plausible. The original distributor and intended limits are unknown.
+- **[a2] has different display initialization.** All 14 executable changes
+  are contiguous at 0x8ccc–0x8cd9. After the Hercules branch, [a2] calls
+  BIOS INT 10h with mode 5 for menu choice 1 and mode 4 otherwise, skipping
+  the direct video controller setup in untagged TDC. The installer and
+  backup instructions also differ. Who changed the display code is unknown.
+
+## Unsaved exits across DOS copies
+
+No supplied build showed a fix for losing the working save on resume.
+Run `python3 -B tests/sf1_save_editions.py` with the archived media present.
+It follows the load and save calls in all nine sets and the alternate B file.
+These are Forth code field addresses in GAME-OV, two bytes before each body.
+
+| Media | LOAD.GAME | Warning check | CLRSAVE | SETSAVE |
+| --- | --- | --- | --- | --- |
+| Working, GOG, eXoDOS | 0xee13 | 0xe7b4 | 0xed90 | 0xed70 |
+| TDC, alternate B, [a2] | 0xedc4 | 0xe822 | 0xed45 | 0xed25 |
+| TDC [a1] | 0xed55 | 0xe824 | 0xecc8 | 0xeca8 |
+
+The [reference test](save-state.md#why-a-working-copy-matters) reproduces
+the warning with both DOS and exported saves. Its menu labels option 9
+`END GAME UNSAVED`. All three TDC sets say only `END GAME`.
+
+In DOSBox Staging at 3,000 cycles, disposable TDC, [a2] and untagged TDC
+with STARB.CO_ substituted for STARB.COM all behaved alike. Using display
+choice 1, saving with Esc then 1 set both 16-bit markers at 0x0bf8 to one.
+Resuming and choosing Esc then 9 left both zero with the original nonzero
+timestamps at 0x0bf4. Relaunching and acknowledging the prompts exited
+without changing either file. The warning text in TDC was identified
+statically. In [a1] the same initial save sequence left both files unchanged,
+so its full save and resume cycle remains unverified.
+
+The GOG launcher runs PLAY directly. RESET copies START over PLAY and
+starts over. GOG and untagged TDC include REMEMBER and GOBACK for manual
+snapshots. TDC [a2] documents copying the COM files by hand. eXoDOS offers
+manual backup (3) and restore (4). Check the actual destination before
+relying on it, since REMEMBER writes to a drive-root folder and restore
+reads a relative BACKUP folder. None of these normal launches automatically
+preserves the last good pair. Back up immediately after saving, before
+starting the next session.
 
 ## What STP-OV does
 

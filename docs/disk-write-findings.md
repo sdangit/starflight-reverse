@@ -69,7 +69,9 @@ The analyzer verifies the threaded sequence and reads its operands.
 
 The record locator skips incomplete record slots at block ends. The length
 depends on the live phrase. The measured baseline count cannot bound all
-saves. The two updates could be separated by an interruption.
+saves. [DOSBox and SDL probes](sf2-gorzek.md) confirmed that an exit
+immediately after WEA63 leaves the button updated and the old name on
+disk. A subsequent SAVE-BU persists the name too.
 
 ## SF2 can remove the previous backup before replacing it
 

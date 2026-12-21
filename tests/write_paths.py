@@ -60,12 +60,23 @@ def images(game):
     return units, entries, b
 
 
-def disassemble(game):
+def disassemble(game, flip=()):
     # The regular disassembler also emits C. Isolate all of its outputs.
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         inp = f"starflt{game}-in"
-        (root / inp).symlink_to(ROOT / inp)
+        if flip:
+            check(game == 1, "Only SF1 supports the overlay mutation probe")
+            (root / inp).mkdir()
+            for name in ("STARFLT.COM", "STARA.COM", "STARB.COM"):
+                data = bytearray((ROOT / inp / name).read_bytes())
+                if name == "STARB.COM":
+                    for offset in flip:
+                        check(0 <= offset < len(data), "Invalid STARB mutation offset")
+                        data[offset] ^= 0xff
+                (root / inp / name).write_bytes(data)
+        else:
+            (root / inp).symlink_to(ROOT / inp)
         for part in ("data", "common", "overlays"):
             (root / f"starflt{game}-out" / part).mkdir(parents=True)
         tool = ROOT / f"dist/tools/sf{game}/disasOV{game}"
@@ -79,19 +90,28 @@ class Index:
         self.game = game
         self.units, self.entries, self.b = images(game)
         self.words = defaultdict(dict)
+        self.codes = {}
         self.fields = {}
         self.refs = {}
         self.ints = {}
-        for line in disassemble(game):
+        self.asm = {}
+        self.variables = {}
+        self.index = disassemble(game)
+        for line in self.index:
             if not line:
                 continue
             unit, kind, site, value, *label = line.split("\t", 4)
             site, value = int(site, 16), int(value, 16)
             if kind == "W":
+                self.codes[unit, site] = value
                 self.words[unit][site] = label[0] or f"W{site:04X}"
                 if value == (0x73ea if game == 1 else 0x7394):
                     origin, data = self.units[unit]
                     self.fields[unit, site] = data[site-origin:site-origin+6]
+            elif kind == "V":
+                self.variables[unit, site] = value
+            elif kind == "A":
+                self.asm[unit, site] = value
             elif kind == "I":
                 self.ints[unit, site] = value
             else:

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starflight · Source archive</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101c26;color:#e7eff2;font:15px system-ui;display:flex;flex-direction:column;height:100dvh}
+header,article{padding:16px}h1{font-size:19px;margin:0 0 12px}small,#status{color:#afc5cf}
+input,button,select{color:inherit;background:#1a3041;font:inherit;padding:9px;border:1px solid #345165;border-radius:4px;max-width:100%}
+input{width:36ch}button{cursor:pointer}a{color:#80e2ca}#status{margin-top:10px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,32%) 1fr;border-top:1px solid #345165}
+nav,pre{overflow:auto;margin:0}nav button{text-align:left;display:block;width:100%;border-width:0 0 1px;border-radius:0;overflow-wrap:anywhere}
+button:hover,button.active{background:#245167}article{min-width:0;min-height:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+pre{margin-top:12px;line-height:1.55;flex:1;tab-size:4}#hit{color:#ffe095;background:#493c25}#info{color:#ffe095;white-space:pre-wrap;margin-top:8px}
+@media(max-width:700px){main{grid-template-columns:1fr;grid-template-rows:30% 70%}header{padding:8px}}
+</style>
+<header>
+<h1>Starflight &nbsp; / &nbsp; Source archive</h1>
+<input type="search" id="query" aria-label="Search text, files and SF1 addresses" placeholder="Word, text, path or address" value="DATASAVE">
+<select id="filter" aria-label="Filter results">
+<option value="">All documents</option><option value="reviewed">Reviewed SF1 mappings</option>
+<option value="different-">Possible differences</option><option value="scan">Scans · OCR</option>
+<option value="blocks">Forth blocks</option><option value="SFFiles/">SFFiles</option><option value="sage/">Sage</option></select>
+<button id="clear">Browse files</button>
+<div id="status" aria-live="polite"></div>
+</header>
+<main><nav id="results"></nav><article><div id="title"></div><div id="info"></div><pre id="context"></pre></article></main>
+<script>
+const docs=/*ARCHIVE*/;
+const get=id=>document.getElementById(id);
+const query=get('query'), filter=get('filter'), results=get('results');
+function show(path,i,button){
+  results.querySelector('.active')?.classList.remove('active');
+  button.classList.add('active');
+  const {kind,lines,refs}=docs[path], l=i+1;
+  const page=kind==='scan'?lines.slice(0,l).filter(x=>x.startsWith('--- PDF page ')).length:0;
+  const link=document.createElement('a');
+  link.href=(page?'raw/':'text/')+path.split('/').map(encodeURIComponent).join('/')+(page?'#page='+page:'.txt');
+  link.textContent=page?'Original PDF · page '+page:'Full text';
+  const loc=kind==='blocks'?' · block '+Math.floor(i/16)+' row '+i%16:page?' · OCR, verify against scan':'';
+  get('title').replaceChildren(path+' · line '+l+loc+' · ',link);
+  get('info').textContent=(refs[l]||[]).join('\n');
+  const pre=get('context'), hit=document.createElement('span');
+  hit.id='hit';
+  function numbered(start,end){
+    return lines.slice(start,end).map((v,j)=>String(start+j+1).padStart(5)+'   '+v+'\n').join('');
+  }
+  hit.textContent=numbered(i,i+1);
+  pre.replaceChildren(numbered(Math.max(i-70,0),i),hit,numbered(i+1,i+101));
+  pre.scrollTop=hit.offsetTop-pre.offsetTop-pre.clientHeight*.3;
+  pre.scrollLeft=0;
+}
+function search(){
+  const s=query.value.trim().toLowerCase(), mode=filter.value;
+  results.replaceChildren();
+  for(const id of ['context','title','info'])get(id).replaceChildren();
+  let count=0;
+  for(const [path,{kind,lines,refs}] of Object.entries(docs)){
+    if(mode.endsWith('/')&&!path.startsWith(mode))continue;
+    if(['scan','blocks'].includes(mode)&&kind!==mode)continue;
+    const byRef=['reviewed','different-'].includes(mode);
+    const file=path.toLowerCase().includes(s);
+    for(let i=0;i<Math.max(1,lines.length);i++){
+      const ref=(refs[i+1]||[]).join(' '), line=lines[i]||'';
+      if(byRef&&!ref.includes(mode))continue;
+      if(!file&&!line.toLowerCase().includes(s)&&!ref.toLowerCase().includes(s))continue;
+      if(++count<=250){
+        const b=document.createElement('button'), label=document.createElement('small');
+        label.textContent=path+' · '+(i+1);
+        b.append(label,document.createElement('br'),file&&!byRef?kind:(line.trim()||ref).slice(0,110));
+        b.onclick=()=>show(path,i,b);
+        results.append(b);
+      }
+      if(file&&!byRef)break;
+    }
+  }
+  get('status').textContent=count+' results'+(count>250?' · first 250 shown, refine search':'')+' · Only reviewed mappings have explicit regression checks.';
+  results.scrollTop=0;
+  results.firstChild?.click();
+}
+query.oninput=filter.onchange=search;
+get('clear').onclick=()=>{query.value=filter.value='';search()};
+search();
+</script>
+</html>

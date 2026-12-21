@@ -1,10 +1,56 @@
 # Implementation plan for SF1 and SF2
 
-**Ready to begin the shared runtime and SDL reference work.** Use the
+**Both SDL reference builds have reached the endgame in manual play.**
+For each game, the player also resumed an exported SDL save in DOS and
+triggered the ending there. These checks cover the tested routes and
+editions. Alternate displays remain a separate milestone before native work.
+ Use the
 [verified starting images](start-and-resume.md) and preserve every byte
 of private working files. This lets us start without proving every
 possible write. Keep editable native world saves, general DOS import
 and claims of exact timing outside the first milestone.
+
+Use the [recovered SF1 source map](source-recovery.md) for names and intent.
+For the first native build, preserve context-dependent writes to constants
+such as MAXSPEED and test communication deadlines against the DOS words.
+
+## First portable execution step
+
+[The SF1 scheduler](../src/emul/sf1_step.h) now accepts a single
+guest millisecond per call. It runs up to 384 words, advances the clock
+during keyboard and retrace waits and latches exit and error. A host
+can pause by withholding steps. `make test-step` runs without SDL or
+game inputs. Unknown opcodes return an error after printing the call
+stack. Unsupported interrupts and invalid disk transfers also return
+errors through the scheduler. SF1 no longer waits for a key on a fault.
+
+The [SF2 scheduler](../src/emul/sf2_step.h) gives Unicorn 3,090
+instructions per millisecond. It retains masked timer ticks and delivers
+at most one per completed slice. A stopped guest cannot receive another
+interrupt. Guest faults and DOS exits have separate terminal states.
+Both schedulers are covered by `make test-step`.
+
+The [shared mixer](../src/emul/guest_audio.h) owns the speaker state and
+a copy of the current SF1 music data. Each guest millisecond produces 48
+signed mono samples. Copy them before the next mixer call. SDL handles
+queueing and device startup. The mixer and scheduler tests run without
+SDL, Unicorn or game files using `make test-step test-guest-audio`.
+
+Both SDL builds now use [GraphicsFrame](../src/emul/graphics.h). It
+borrows the visible 640×200 text or 640×400 graphics rows from the
+emulation thread. The packed 32-bit pixels have an unused high byte.
+Use opaque output for Metal and copy the rows before asynchronous use.
+Display both modes at 4:3. The replay fingerprint still covers the full
+backing buffer, including the hidden rows. Indexed pixels and palette
+events are separate future work.
+
+The SDL host still handles real-time pacing, keys and completed audio
+buffers. Guest RAM remains global. A native host still needs a session
+lifecycle, file selection, frame delivery and an audio queue. SF2
+still uses Unicorn and SDL callbacks. Media and video setup now report failure to their
+callers, as do SF2 CPU creation and memory mapping. Some later Unicorn
+API failures still exit the process. Convert those to host errors before
+embedding the backends.
 
 ## Proposed architecture
 
@@ -32,40 +78,44 @@ packs at the starport. Reserve gameplay extensions for a separate phase.
 
 ## First changes in dependency order
 
-1. **Scriptable reference.** Add an injected clock and recorded input to
-   src/emul. Replace blocking waits and process exits incrementally.
-   Start with the SF2 smoke sequence and an SF1 boot, walk and Escape
-   script. Log guest time, instruction or word, overlay, context, key,
-   task handlers, disk operation and audio changes at boundaries. Pin
-   hashes, memory profile, video mode, random inputs and clock settings
-   in the replay manifest. Require two fresh runs to agree on event
-   order and report the first divergence.
-2. **Time and sound.** Separate monotonic device time, guest-writable TIME
-   and guest work consumed. Model PIT samples and BIOS ticks. Pass the
-   [original clock vectors](resume-paths.md#the-clock-has-memory) through
-   the SF1 implementation, including a menu restore followed by a read.
-   Render sample ranges between speaker gate and divisor changes. Test
-   different frame rates and audio buffer sizes against the same script.
-   Calibrate against fixed DOSBox 3000 cycles using [the timing protocol](timing.md).
-   Reserve 1500 and 6000 for distinguishing work loops from timed waits.
-3. **Complete the SDL save path.** Implement SF1 E>CGA and corresponding
-   restore behavior, PRMSAV, PRMLOD, RETSAV and RETJMP. Differentially
-   compare register and memory results with [the x86 harness](../tests/guest_word.c).
-   Verify the first SI, subsequent menu returns and starport control
-   after a cold restart. Retain the SF2 smoke path and add restart
-   from its RAM archive. Keep these tests independent of user saves.
-4. **Durable slots.** Mount pristine trios read-only. Start each session
-   from a private clone of a template or committed generation. For SF1
-   stage both full working files after successful save, flush and
-   unmount. For SF2 stage the completed LASTSAVE.SVA and LASTSAVE.SVB
-   pair, even when the live files have moved on. Reject missing, short,
-   failed or mixed-generation copies. Store game, original hashes,
-   runtime profile, lengths and fresh hashes with the pair. Validate,
-   flush, then atomically publish a generation pointer and retain the
-   preceding generation. Inject failure before and after each write,
-   flush and publish. A restart must select either complete generation.
-   New Game reclones the template. A suspend snapshot needs its own
-   version and must never replace the last completed in-game save.
+1. **Scriptable reference.** The [initial SDL replays](replay.md) cover
+   both starports, SF1 Game Options and docking, and SF2 Save & Quit.
+   [Live recordings](replay.md#live-session-recordings) can now capture
+   longer playtests for both games and verify the starting generation,
+   inputs, per-second state and framebuffer, and final disk fingerprints.
+   Extend the existing work slices and trace to other contexts.
+   Replace remaining blocking waits and process exits incrementally.
+   Require two fresh runs to agree on event order and report the first
+   divergence.
+2. **Time and sound.** The [first calibration](timing.md) covers
+   guest-writable TIME, BIOS ticks, startup work budgets and queued audio.
+   The [walk tests](replay.md#walking-cadence) cover isolated strides
+   and sustained input. Both launches have countdown and flux timing checks. Synthetic
+   presentation tests cover 30, 60 and 120 Hz and SDL audio tests cover
+   three callback sizes. [Gorzek tests](sf2-gorzek.md) cover reply eligibility
+   and the offer deadline. [Field tests](sdl-field-tests.md) cover a flux
+   jump, weather, surface turns and rotation. Measure more input phases,
+   sweeps and encounter
+   deadlines against DOSBox before accepting the timing profiles.
+3. **SDL save and restart.** Both games now restore a complete private
+   pair through the original startup path. `make test-saves` checks the
+   restored SI and BP, movement, purchases, both SF2 save choices and
+   resaving. Bridge checks compare the visible frame, change officer and
+   save again. `make test-dos-saves` exercises a starport save in both
+   directions with DOSBox. `make test-dos-bridge` covers the same round trip
+   with a change of officer in each game. [Local fixtures](sdl-field-tests.md)
+   also cover SF1 flight and active combat and SF2 surface controls.
+   Manual SDL-to-DOS endgame tests passed for [SF1](sdl-field-tests.md#sf1-flight-and-combat)
+   and [SF2 slot 1, generation 9](sdl-field-tests.md#sf2-manual-playthrough).
+   Separate SF2 SDL tests covered combat, death and fuel exhaustion.
+   The player also confirmed communication with Gorzek.
+   DOS save round trips during a natural Gorzek encounter
+   and active SF2 combat remain to be checked.
+4. **Durable slots.** [SDL version 1](save-state.md#sdl-version-1) uses
+   SQLite transactions to store full disk pairs, hashes, baseline,
+   timing profile, ancestry and the slot pointer. `make test-save-faults`
+   exercises process interruption and concurrent saves. Keep snapshot
+   versions separate if adding suspension later.
 5. **Apple shell.** Build a macOS Swift app around the same session,
    starting with SF1. Present frames through Metal, preserve aspect and
    palette, map keyboard events to the replay input format and feed

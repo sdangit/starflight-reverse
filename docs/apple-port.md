@@ -27,9 +27,13 @@ how much of the original execution timing the interpreter needs to model.
   starport and Operations. SDL presents a software framebuffer and plays
   PC speaker effects and intro music. Unimplemented drawing operations,
   incomplete timing and unverified later gameplay make this a prototype.
-- [Disk writes](../src/emul/call.c#L165) update RAM. Progress disappears on exit.
-  [Global CPU state](../src/cpu/cpu.h), hardcoded paths, blocking input and
-  process exits prevent clean embedding in an app.
+- [Disk writes](../src/emul/call.c#L165) update private RAM.
+  [Completed saves](save-state.md#sdl-version-1) persist in versioned slots.
+  [Global CPU state](../src/cpu/cpu.h), hardcoded paths and
+  startup error paths that terminate the process prevent clean embedding in an app.
+- Both games have [one-millisecond schedulers](implementation-plan.md#first-portable-execution-step)
+  and share a [48 kHz mixer](../src/emul/guest_audio.h). Native hosts
+  still need to supply input, pacing and audio buffering.
 - Starflight 2 now has a [VGA SDL runner](../src/emul/sf2.c). It executes
   the original Forth program and R2.OVL with Unicorn, using a small DOS
   file layer and guest timer interrupts. This validates a second reference
@@ -96,12 +100,13 @@ artwork without changing drivers, reloading the save or restarting audio.
 
 ### Starflight 1 display selection
 
-Use **5. EGA** with the current SDL executable. In headless tests using
-scripted keys and the reference files, EGA reached the starport. Black/white,
-RGB, Color TV or Composite, and Hercules all hit the unimplemented
-[`.RUNBIT` operation at 0xf220](../starflt1-out/overlays/BLT-OV.c#L79)
-while drawing PORT-PIC. The [EGA branch](../starflt1-out/overlays/BLT-OV.c#L356)
-uses the implemented `.EGARUNBIT` instead. This test covers startup only.
+Use **5. EGA** for reference testing. The SDL interpreter now implements
+`.RUNBIT` at 0xf220. In headless runs of `tests/sf1.keys` with the first
+key varied from 1 to 5, all five choices reached the starport and moved
+two steps. Choices 1–4 loaded CGA with distinct MONITOR values and
+?EGA false. They produced identical framebuffer fingerprints at 12.5
+and 14.5 seconds. EGA differed at both checkpoints. These samples
+do not establish faithful monitor emulation or later gameplay support.
 
 The [game's menu](../starflt1-out/overlays/GAME-OV.c#L2652) selects code,
 [color maps](../starflt1-out/starflt.c#L21883), [buffer layouts](../starflt1-out/starflt.c#L25602)

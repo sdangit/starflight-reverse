@@ -29,6 +29,7 @@ typedef struct
 
     int done; // this line has been processed
     int isasm;
+    int asmlen;
     int asmaccessesword; // the asm instruction accesses a word
     int istrivialword;
     int iswordheader;

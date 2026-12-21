@@ -1,0 +1,73 @@
+route,overlay,transferred,changed,header,code_field,reference,x86,variable,unclassified,changed_guest_ranges_inclusive
+port,GAME-OV,5920,0,0,0,0,0,0,0,
+port,PLSET-OV,464,0,0,0,0,0,0,0,
+port,PORTMENU-OV,3120,11,0,0,0,0,11,0,ea73-ea74 ebfc-ebfd eced-eced ed3a-ed3d f09f-f0a0
+port,REPAIR-OV,784,0,0,0,0,0,0,0,
+port,TDEPOT-OV,512,0,0,0,0,0,0,0,
+port,VITA-OV,464,0,0,0,0,0,0,0,
+config,CONFIG-OV,3072,2,0,0,0,0,2,0,f148-f149
+config,GAME-OV,5920,0,0,0,0,0,0,0,
+config,PERSONNEL-OV,768,0,0,0,0,0,0,0,
+config,PLSET-OV,464,0,0,0,0,0,0,0,
+config,PORTMENU-OV,3120,13,0,0,0,0,13,0,ea6b-ea6b ea6f-ea6f ea73-ea74 ebfc-ebfd eced-eced ed3a-ed3d f09f-f0a0
+config,REPAIR-OV,784,0,0,0,0,0,0,0,
+config,SHIPGRPH-OV,2112,0,0,0,0,0,0,0,
+config,TDEPOT-OV,704,0,0,0,0,0,0,0,
+config,VITA-OV,464,0,0,0,0,0,0,0,
+options,GAME-OV,5920,34,0,0,0,0,34,0,de82-de83 df6e-df6f df72-df73 df76-df77 df7a-df7b df7e-df7f df82-df83 df86-df87 df8a-df8b df8e-df8f df92-df93 df9a-df9b df9e-df9f dfa2-dfa3 e06e-e06f e106-e107 e10a-e10b
+options,PLSET-OV,464,0,0,0,0,0,0,0,
+options,PORTMENU-OV,3120,11,0,0,0,0,11,0,ea73-ea74 ebfc-ebfd eced-eced ed3a-ed3d f09f-f0a0
+options,REPAIR-OV,784,0,0,0,0,0,0,0,
+options,TDEPOT-OV,512,0,0,0,0,0,0,0,
+options,VITA-OV,464,0,0,0,0,0,0,0,
+dock,GAME-OV,5920,34,0,0,0,0,34,0,de82-de83 df6e-df6f df72-df73 df76-df77 df7a-df7b df7e-df7f df82-df83 df86-df87 df8a-df8b df8e-df8f df92-df93 df9a-df9b df9e-df9f dfa2-dfa3 e06e-e06f e106-e107 e10a-e10b
+dock,HYPERMSG-OV,4112,0,0,0,0,0,0,0,
+dock,MAP-OV,976,0,0,0,0,0,0,0,
+dock,NAVIGATR,112,0,0,0,0,0,0,0,
+dock,PLSET-OV,464,0,0,0,0,0,0,0,
+dock,PORTMENU-OV,3120,13,0,0,0,0,13,0,ea6b-ea6b ea6f-ea6f ea73-ea74 ebfc-ebfd eced-eced ed3a-ed3d f09f-f0a0
+dock,REPAIR-OV,784,0,0,0,0,0,0,0,
+dock,SHIPBUTTONS,1984,2,0,0,0,0,2,0,edb6-edb7
+dock,SITE-OV,128,0,0,0,0,0,0,0,
+dock,TDEPOT-OV,512,0,0,0,0,0,0,0,
+dock,VITA-OV,464,0,0,0,0,0,0,0,
+launch,ANALYZE-OV,1536,0,0,0,0,0,0,0,
+launch,CAPTAIN,5952,0,0,0,0,0,0,0,
+launch,FLUX-EFFECT,64,0,0,0,0,0,0,0,
+launch,GAME-OV,5920,0,0,0,0,0,0,0,
+launch,HYPER-OV,7168,39,0,0,0,0,39,0,d9dc-d9dd d9e0-d9e0 d9e4-d9e5 d9e8-d9e9 d9f6-d9f6 d9fa-d9fa d9fe-d9ff da06-da07 e30b-e322 e921-e921 e925-e925
+launch,HYPERMSG-OV,4112,0,0,0,0,0,0,0,
+launch,LAND-OV,496,0,0,0,0,0,0,0,
+launch,LAUNCH-OV,1360,0,0,0,0,0,0,0,
+launch,MAP-OV,1088,0,0,0,0,0,0,0,
+launch,NAVIGATR,112,0,0,0,0,0,0,0,
+launch,ORBIT-OV,592,0,0,0,0,0,0,0,
+launch,PLSET-OV,464,0,0,0,0,0,0,0,
+launch,PORTMENU-OV,3120,13,0,0,0,0,13,0,ea6b-ea6b ea6f-ea6f ea73-ea74 ebfc-ebfd eced-eced ed3a-ed3d f09f-f0a0
+launch,REPAIR-OV,784,0,0,0,0,0,0,0,
+launch,SCIENCE,624,0,0,0,0,0,0,0,
+launch,SHIPBUTTONS,1984,2,0,0,0,0,2,0,edb6-edb7
+launch,SITE-OV,128,0,0,0,0,0,0,0,
+launch,STP-OV,1440,6,0,0,0,0,6,0,f032-f033 f036-f037 f03a-f03b
+launch,TDEPOT-OV,512,0,0,0,0,0,0,0,
+launch,VITA-OV,464,0,0,0,0,0,0,0,
+orbit,ANALYZE-OV,1536,0,0,0,0,0,0,0,
+orbit,CAPTAIN,5952,0,0,0,0,0,0,0,
+orbit,FLUX-EFFECT,64,0,0,0,0,0,0,0,
+orbit,GAME-OV,5920,0,0,0,0,0,0,0,
+orbit,HYPER-OV,7168,39,0,0,0,0,39,0,d9dc-d9dd d9e0-d9e0 d9e4-d9e5 d9e8-d9e9 d9f6-d9f6 d9fa-d9fa d9fe-d9ff da06-da07 e30b-e322 e921-e921 e925-e925
+orbit,HYPERMSG-OV,4112,0,0,0,0,0,0,0,
+orbit,LAND-OV,496,0,0,0,0,0,0,0,
+orbit,LAUNCH-OV,1360,0,0,0,0,0,0,0,
+orbit,MAP-OV,1088,0,0,0,0,0,0,0,
+orbit,NAVIGATR,112,0,0,0,0,0,0,0,
+orbit,ORBIT-OV,592,0,0,0,0,0,0,0,
+orbit,PLSET-OV,464,0,0,0,0,0,0,0,
+orbit,PORTMENU-OV,3120,13,0,0,0,0,13,0,ea6b-ea6b ea6f-ea6f ea73-ea74 ebfc-ebfd eced-eced ed3a-ed3d f09f-f0a0
+orbit,REPAIR-OV,784,0,0,0,0,0,0,0,
+orbit,SCIENCE,624,0,0,0,0,0,0,0,
+orbit,SHIPBUTTONS,1984,2,0,0,0,0,2,0,edb6-edb7
+orbit,SITE-OV,128,0,0,0,0,0,0,0,
+orbit,STP-OV,1440,6,0,0,0,0,6,0,f032-f033 f036-f037 f03a-f03b
+orbit,TDEPOT-OV,512,0,0,0,0,0,0,0,
+orbit,VITA-OV,464,0,0,0,0,0,0,0,

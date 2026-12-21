@@ -63,8 +63,8 @@ preference. Log the first unsupported operation for each scene.
 
 [Static binding tests](../tests/asset_bindings.py) check the loose builds
 with `make test-static`. Addresses below are hexadecimal in PORTMENU-OV.
-The paths below are candidates for observation. Runtime coverage still
-needs a trace.
+The [SDL replays](replay.md) verify 13 walker draws per game during
+rightward motion. Other paths still need runtime coverage.
 
 | Observation | SF1 | SF2 |
 | --- | --- | --- |

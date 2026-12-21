@@ -1,0 +1,32 @@
+unit,address,index_name,source_name,path,line,block,evidence
+GAME-OV,de56,WDE56,SAVBLK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,19,1,constant run and value 61
+GAME-OV,de5a,WDE5A,KRNBLK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,20,1,constant run and value 61
+GAME-OV,de5e,WDE5E,DSPBLK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,21,1,constant run and value 112
+GAME-OV,de62,WDE62,RTNBLK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,22,1,constant run and value 128
+GAME-OV,de66,WDE66,PRMBLK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,23,1,constant run and value 129
+GAME-OV,de6a,WDE6A,ARRBLK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,24,1,constant run and value 130
+GAME-OV,de6e,WDE6E,RDROP,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,25,1,constant run and value 4
+GAME-OV,de72,WDE72,SDROP,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,26,1,constant run and value 0
+GAME-OV,de76,WDE76,16K,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,27,1,constant run and value 16384
+GAME-OV,de7a,WDE7A,1K,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,28,1,constant run and value 1024
+GAME-OV,de7e,WDE7E,KERNSAVESTART,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,29,1,constant run and value 14920
+GAME-OV,de86,WDE86,RTNTEMP,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,36,2,variable used by 222-byte return image copy
+GAME-OV,eb4a,PRMSAV,PRMSAV,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,738,46,29 identical bytes after relocation
+GAME-OV,eb72,PRMLOD,PRMLOD,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,745,46,45 identical bytes after relocation
+GAME-OV,ebaa,RETSAV,RETSAV,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,755,47,29 identical bytes after relocation
+GAME-OV,ebd2,RETJMP,RETJMP,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,761,47,40 identical bytes after relocation
+GAME-OV,ecc2,WECC2,DISK>ARR,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,829,51,reviewed role and release call sequence
+GAME-OV,ecd2,WECD2,DSP>DISK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,835,52,reviewed role and release call sequence
+GAME-OV,ece0,WECE0,DISK>DSP,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,840,52,reviewed role and release call sequence
+GAME-OV,ecee,WECEE,KERNSAVESIZE,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,851,53,reviewed role and release call sequence
+GAME-OV,ecfa,WECFA,DISK>KRN,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,854,53,reviewed role and release call sequence
+GAME-OV,ed08,WED08,KRN>DISK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,857,53,reviewed role and release call sequence
+GAME-OV,ed16,WED16,RTN>DISK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,867,54,reviewed role and release call sequence
+GAME-OV,ed22,WED22,DISK>RTN,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,870,54,reviewed role and release call sequence
+GAME-OV,ed32,WED32,PRM>DISK,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,875,54,reviewed role and release call sequence
+GAME-OV,ed3e,WED3E,DISK>PRM,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,878,54,reviewed role and release call sequence
+GAME-OV,ed48,WED48,DATASAVE,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,883,55,reviewed role and release call sequence
+GAME-OV,ed6a,WED6A,!:SAVE,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,898,56,reviewed role and release call sequence
+GAME-OV,ed92,WED92,CLRSAVE,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,904,56,reviewed role and release call sequence
+GAME-OV,eda2,WEDA2,@HOST,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,906,56,reviewed role and release call sequence
+GAME-OV,edb8,WEDB8,!HOST,sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP,909,56,reviewed role and release call sequence

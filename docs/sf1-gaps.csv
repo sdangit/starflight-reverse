@@ -1,0 +1,9 @@
+caller_unit,site,caller,kind,word_unit,word_addr,word,opcode,status
+LP-OV,e110,iaddr-array@e10c,unresolved,,d875,,,unresolved
+base,84fa,MSET-CO@84fa,unresolved,,e93b,,,unresolved
+base,84fc,MSET-CO@84fa,unresolved,,d5fa,,,unresolved
+base,8500,MSET-CO@84fa,unresolved,,dac2,,,unresolved
+base,8502,MSET-CO@84fa,unresolved,,e949,,,unresolved
+base,8504,MSET-CO@84fa,unresolved,,d603,,,unresolved
+base,8508,MSET-CO@84fa,unresolved,,dac2,,,unresolved
+base,850a,MSET-CO@84fa,unresolved,,e9da,,,unresolved

@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "../cpu/cpu.h"
+#include "../emul/call.h"
 #include "../disasOV/global.h"
 
 #ifdef STARFLT1
@@ -44,6 +45,7 @@ void DecryptDictionary(int linkp) {
 }
 void EnableInterpreter()
 {
+    EnableToolNames();
     // Patch to start Forth interpreter
     Write16(0x0a53, 0x0000); // BOOT-HOOK
 

@@ -15,12 +15,18 @@ make sdl
 | `make emulatesdl1` (also `make emulatesdl`) | `./dist/sdl/sf1/emulatesdl` | STARFLT.COM, STARA.COM and STARB.COM in `starflt1-in/` |
 | `make emulatesdl2` | `./dist/sdl/sf2/emulatesdl` | STARFLT2.COM, STAR2A.COM and STAR2B.COM in `starflt2-in/`, plus VGA assets below |
 
-**Both experimental SDL programs keep all disk changes in memory.
-Closing either program loses progress, even after a guest save message.**
+**Both SDL games now save to versioned slots.** Launch normally to
+continue slot 1. New games start with 12,000 credits in SF1 or 25,000 in SF2.
+Loading preserves your actual balance. The original game files stay
+read-only. Closing the window discards changes since the last in-game save.
 
 SF1 uses the project's Forth interpreter and only needs SDL2. Choose 5
 for EGA and press Return. Press a key to advance each intro screen.
-The Escape menu still stops at an unimplemented display conversion.
+Press Escape at the starport or in the docked cockpit to open Game
+Options. Allow a few seconds for the original screen conversion. Press
+2 to resume or 9 to end the session. Option 1 saves
+and exits after acknowledgement. Allow time for the guest to reload
+and restore the screen on the next launch.
 
 SF2 runs the original 16-bit program and R2 graphics driver using Unicorn
 with SDL2 video, input and PC speaker output. VGA is selected automatically.
@@ -30,6 +36,129 @@ looks for each asset in `starflt2-in/`, then `gog/`, `exodos/` and `tdc/`
 under it. Use the [reference versions](docs/starflight2-versions.md).
 The DOS services and timing model cover a limited set of tests so far.
 
+In SF2 press Escape, then 1 for Save & Resume or 2 for Save & Quit.
+Option 3 resumes and 7 exits without saving. A combat death exits to
+the terminal after a keypress. It leaves the last committed save intact.
+
+### Save slots and history
+
+Use the same arguments with either executable. Slot numbers run from
+1 through 99. Each game has a separate database. The window title shows
+the active slot and generation. The terminal prints the actual path.
+
+```sh
+./dist/sdl/sf1/emulatesdl --slot 2
+./dist/sdl/sf1/emulatesdl --slot 2 --list-saves
+./dist/sdl/sf1/emulatesdl --slot 2 --generation 1
+./dist/sdl/sf1/emulatesdl --new --dev
+./dist/sdl/sf2/emulatesdl --new
+./dist/sdl/sf2/emulatesdl --no-save
+```
+
+- `--new` starts from the verified reference trio. Only saving advances
+  the slot.
+- `--dev` sets the balance to exactly 9,000,000 on each launch that uses
+  it, including when resuming any slot or generation. Save in game to
+  keep the resulting balance. Omit the flag to keep playing normally.
+  Existing playtest saves retain their earned or granted credits.
+- `--list-saves` verifies the selected slot. The asterisk marks the
+  current generation. Loading an older generation and saving creates
+  a new branch. All prior generations remain available.
+- `--save-dir DIR` selects an existing private directory. The default on
+  macOS is normally `~/Library/Application Support/Starflight/SDL/`.
+  Back up the database with the game closed. Each save adds about 0.6 MiB.
+- `--no-save` runs entirely in RAM, even if the guest says save complete.
+  Standard smoke and replay tests never touch your slots.
+
+See [save validation and recovery](docs/save-state.md#sdl-version-1)
+for tests, limitations and handling damaged generations.
+
+### Export a save to DOS
+
+From the repository root on macOS, export the current slot 1 pair with
+`python3 tools/export_dos.py 1` or `python3 tools/export_dos.py 2`.
+Use `--slot N --generation M` for a specific save or `--save-dir DIR`
+for another database location. The tool reads the database in read-only
+mode and verifies the generation before writing to a new directory under
+`build/dos-export/`. Use `--output NEW_DIR` to export another copy.
+
+Close DOS and back up the destination game directory. Check the executable
+with `shasum -a 256 STARFLT.COM` or `shasum -a 256 STARFLT2.COM` against
+the printed digest. Use a matching writable installation. Replace both
+STARA.COM and STARB.COM for SF1 or STAR2A.COM and STAR2B.COM for SF2.
+Start STARFLT.COM or STARFLT2 VGA directly. Avoid launchers that reset
+the working pair or restore an older SF2 LASTSAVE archive. Keep these
+exports private since they contain game data. DOS updates its own pair
+independently of the SDL slot.
+
+**Keep an untouched copy of each SF1 export.** DOS clears the save flag
+in both working files as soon as it loads a save. Use Escape → 1 to save
+again before leaving DOS. Option 9 or closing DOSBox leaves the working
+pair marked as in progress. If the next launch says “GAME IN PROGRESS
+BUT NOT SAVED”, close DOS and restore both files from the same untouched
+export. [The SDL slot is independent](docs/save-state.md#why-a-working-copy-matters).
+
+**SF2 also marks the working files in progress on load.** Escape → 2
+(Save Game & Quit) creates `LASTSAVE.SVA` and `LASTSAVE.SVB`. Escape → 7
+(Quit Without Saving) discards the session. To return to the last DOS save,
+choose Resume in `SF2.BAT` or, with DOS closed, copy both LASTSAVE files
+over `STAR2A.COM` and `STAR2B.COM` respectively. A direct SDL export only
+replaces the working files. If you quit before saving in DOS, restore both
+files from that export to return to the same point.
+
+### Record a playtest
+
+From the repository root, start a session with a new recording filename.
+Use the same commands with `sf1` for Starflight 1.
+
+```sh
+./dist/sdl/sf2/emulatesdl --record build/sf2-run.sfr
+./dist/sdl/sf2/emulatesdl --playback build/sf2-run.sfr
+```
+
+Recording uses the usual save rules. Add `--new` or `--slot N` when
+recording if needed. Playback selects the recorded starting generation
+automatically, runs as fast as possible with sound muted, and keeps
+all writes in RAM. Supply the same `--save-dir` if you used a custom
+one. Keep the recording private. It includes keys typed into the game.
+See [recordings](docs/replay.md#live-session-recordings) for limits.
+
+### Diagnostics
+
+SF2 logs overlay loads, context changes and handled divide exceptions to
+the terminal. For record reads, disk writes and possible Forth callers
+during a divide exception, run from the repository root
+
+```sh
+SF_TRACE=1 ./dist/sdl/sf2/emulatesdl 2>&1 | tee build/sf2-session.log
+```
+
+A line saying `Handling INT 00` during orbital departure means the
+runtime has handed control to [SF2's divide handler](docs/replay.md#sf2-return-to-home-orbit).
+
+SF1 keeps the latest pending arrow while the game's keyboard handler
+is installed. SF2 keeps individual taps. Holding an arrow
+uses a 500 ms initial delay and a 33 ms repeat clock in both games.
+Missed repeats are skipped. Releasing the key cancels further repeats. A movement already
+accepted by the game can finish. macOS keyboard repeat settings do not
+control arrow movement.
+
+At the bridge, **Ctrl+S** toggles in-game sound in both games. It also
+removes the wait for each button click while sound is off. Muting the
+computer alone leaves the guest waits intact. See the
+[panel measurements](docs/sdl-field-tests.md#bridge-controls-and-game-sound).
+
+Run `make audit-opcodes` to [find missing SF1 SDL handlers](docs/sf1-opcodes.md)
+before playing. Use `make test-opcodes` to check for changes.
+Run `make test-replay` for [repeatable starport runs](docs/replay.md) with
+input, drawing, audio and disk comparisons across two runs of each game.
+Run `make test-clock` for the guest timer checks and `make test-dos-timing`
+for the [DOSBox startup comparison](docs/timing.md) with DOSBox Staging installed.
+Use `make test-dos-flux` for effect timing and `make test-dos-saves test-dos-bridge`
+for [starport and bridge save round trips](docs/save-compatibility.md#versioned-sdl-saves)
+on disposable media in both games.
+Run `make test-sf2-comm` for the [Gorzek regression cases](docs/sf2-gorzek.md)
+and `make test-dos-comm` for comparisons with DOSBox.
 Run `make test-graphics test-audio` for SDL component tests and
 `make test-sf2` for a headless SF2 starport and Save & Quit test with the
 game files present. Set `SF_TRACE=1` to [trace disk writes](docs/write-inventory.md).
@@ -109,7 +238,9 @@ When you dissect the executable STARFLT.COM it reveals some fantastic internals
  * The x86-assembly code consumes less than 5% of the size of the exectuable
  * More than 90% of the executable are actually 16-Bit pointers.
  * 2000 of around 6000 word names, which you would call debugging symbols nowadays, are still in the code, but encrypted. This enables us to reverse engineer a high portion of the original source code.
- * The Forth interpreter (not compiler) is still part of the executable and can be enabled
+ * Run `make test-world` for the [world and orbit checks](docs/workbook-audit.md) without requiring the optional Excel files.
+ * Run `make recover-sources` on macOS to search both [historical source archives and their SF1 mappings](docs/source-recovery.md).
+ * Both executables retain the Forth interpreter and working compiler words. See the [FORTHOUGHT runtime tests and original build notes](docs/forthought.md).
  * The executable is slow. Besides of some assembler optimized routines, the code wastes at least 50% of the CPU cycles just by jumping around in the code.
  * The executable makes heavily use of code overlays, which makes the decoding much more complicated
 

@@ -745,7 +745,7 @@ WORDRENAME renamewords[] =
 
     {0x00, 0xef66, "HIBEEP"}, // Wef66
     {0x00, 0xef6a, "LOBEEP"}, // Wef6a
-    {0x00, 0xef6e, "PHRASE$"}, // Wef6e
+    {0x00, 0xef6e, "?ENCOUNTER-ON"}, // class 61, byte 27, cleared at f3c9
     {0x00, 0xef73, "MESSPREFIX"}, // Wef73
     {0x00, 0xf026, ".PHRASE"}, // Wf026
     {0x00, 0xf064, ".PHRASES"}, // Wf064

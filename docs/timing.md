@@ -2,14 +2,177 @@
 
 See the [implementation plan](implementation-plan.md) and [original timer and resume checks](resume-paths.md).
 
-**Design proposal for review.** Start with the original DOS game running in
-DOSBox Staging at **3000 fixed cycles** as the candidate reference. Measure
-that experience before choosing engine constants. This is a reproducible
-target for comparison, not a claim about a particular 1986 PC. No DOSBox
-timing benchmarks of the full suite have been made. The [save audit](save-compatibility.md#the-menu-saves-the-clock-on-the-parameter-stack)
-includes a controlled DOSBox menu delay.
+## First calibration results
 
-## The first problem is already measurable
+**The startup loop is close at fixed 3000 cycles. Walking is still fast.**
+Treat the current profiles as a reproducible starting point for further
+timing work. The full gameplay suite has yet to be measured.
+
+The [DOS probe](../tests/dos_timing.py) checks source hashes, copies the
+game into a temporary directory and runs DOSBox Staging 0.83.1 with its
+normal CPU core and dummy SDL drivers. For startup it replaces the last
+18 bytes of the benchmark in the disposable overlay, beginning at D-
+after both timer samples. It writes the two double cells and the numerator
+to redirected stdout then terminates. The original reads, 100 × 1,000
+NOP loop and preceding startup code still run. Compute the multiplier
+from those samples. Earlier unmodified DOS saves also contain 8 and 9
+at the two MPS addresses in the saved DS slices.
+
+| Game | 1500 cycles | 3000 cycles | 6000 cycles | SDL replay |
+| --- | --- | --- | --- | --- |
+| SF1 | 1679 ms / 4 | 795 ms / 8 | 362 ms / 19 | 799 ms / 8 |
+| SF2 | 1616 ms / 4 | 788 ms / 9 | 363 ms / 19 | 790 ms / 9 |
+
+Each DOS result repeated three times with the same scripted inputs.
+The SDL results use the [starport scripts](replay.md) and the game's
+actual division and store. Replay checks a 5 ms startup tolerance and
+the exact multiplier. The 794 to 795 ms boundary changes the quotient
+of 7150 from 9 to 8. Timing of the preceding keys affects the PIT phase.
+Avoid treating a fixed multiplier as a substitute for the original loop.
+
+Run the following from the root. The last three commands require a local
+dosbox-staging executable. Audio mode uses unchanged disposable game
+copies and stops each process after a bounded capture. The temporary
+files are removed on return. Logs stay under build/.
+
+```sh
+make test-clock test-step test-resume test-audio test-replay
+make test-dos-timing
+python3 -B tests/dos_timing.py --cycles 1500 3000 6000 --runs 3
+python3 -B tests/dos_timing.py --audio
+```
+
+### Guest clock and scheduler
+
+The [clock implementation](../src/emul/guest_time.h) retains fractional
+PIT phase across millisecond slices. Channel 0 uses a square wave
+with a 65,536-clock period. Its visible count falls by two per input
+clock and reloads halfway through the period. Only the full period
+triggers the interrupt. The previous single-rate count let successive
+TIME polls consume the tick credit differently during short waits.
+In disposable DOSBox copies, probes around the starport pose routines
+recorded 600 SF1 and 525 SF2 latched counts, all even. The five MS
+requests per stride were 45, 22, 15, 22 and 45 ms in both games.
+These waits can cross interrupt boundaries depending on when drawing
+and previous waits finished.
+
+SF1 normally interprets 384 top-level Forth
+steps per millisecond. It models TIME and the 018e interrupt handler.
+The handler adds the remaining credit at 0193, resets it to 55 and
+substitutes 54 when the correction counter expires. TIME uses the
+latched count to consume part of that credit. Restoring 0188 and 018a
+changes subsequent reads without changing device phase. SF2 executes
+the original code in Unicorn with 3090 instructions per millisecond,
+a latched PIT sample and pending interrupts delivered when enabled.
+Both use the measured 70.086 Hz video period at millisecond resolution.
+Horizontal status, exact blanking duration and individual operation
+costs remain approximate.
+
+The [standalone clock tests](../tests/guest_time.c) cover a menu-style
+write, rollover and one simulated hour of tick generation. The
+[guest harness](../tests/guest_word.c) compares the C calculation with
+seven original TIME executions and two interrupt cases per game,
+stopping before IRET. This verifies the arithmetic independently of the
+cost assigned to a Forth word. SF1 runs the original menu conversion loops.
+Their duration still needs a DOSBox comparison.
+
+### Escape and Resume
+
+Both games poll for an option after drawing the menu. The ordinary
+selection loops have no fixed delay per key. In [SF1](../starflt1-out/overlays/GAME-OV.c#L2950)
+entry flushes buffers and preserves the EGA display, sometimes including
+a second page. Option 2 sets RESUME. [The status message](../starflt1-out/overlays/GAME-OV.c#L1598)
+waits 1000 guest ms before display restoration begins.
+
+[SF2 entry](../starflt2-out/overlays/MODGAME.c#L3465) plays three tones
+with a 50 ms wait each before preserving the screen. Option 3 and successful
+Save & Resume share [the 1000 ms message](../starflt2-out/overlays/MODGAME.c#L1904).
+The [SF1](../starflt1-out/starflt.c#L8936) and [SF2](../starflt2-out/starflt.c#L9166)
+MS routines poll guest TIME. These constants exclude input polling latency,
+screen work and disk operations. Replay key spacing is not a measurement
+of the minimum time required for the next input.
+
+### Sound and walking cadence
+
+Interactive SF1 batches changes to the display at guest retrace edges
+(70.086 Hz). Drawing still updates guest pixels immediately.
+`make test-graphics` checks that synthetic presentation schedules of 30,
+60 and 120 Hz leave identical final pixels. This checks the framebuffer
+independently of monitor refresh and physical display latency.
+
+The [mixer](../src/emul/guest_audio.c) produces 48 mono samples per simulated
+millisecond in both interactive and replay modes. SF1 locates commands
+within that interval by word index. SF2 timestamps ports at batch
+precision. [Interactive playback](../src/emul/speaker.c) queues 5 ms blocks, initially buffering
+at least 20 ms or two callback periods plus one block, whichever is
+longer. The queue is capped at 100 ms. SF_TRACE reports underruns.
+
+`make test-guest-audio` compares a tone sample by sample with elapsed
+PIT cycles across a divisor change, including the zero encoding for
+65,536. It checks a footstep split across two slices, isolation between
+mixer instances and the first music tick after overwriting the source
+buffer. `make test-audio` also checks playback through SDL's disk driver
+with 256, 512 and 1024 sample frames per callback.
+These checks establish internal timing consistency. Hardware latency and
+DOSBox pitch comparisons still need separate measurements.
+Commands at the same sample can still collapse. The audio test verifies
+a synthetic 100 ms divisor-1000 tone, a music phrase and a short pulse.
+
+DOSBox's filtered impulse model produced short starport clicks. The
+audio probe measures the left channel at 48 kHz with an absolute threshold
+of 0.02 on float samples. It groups peaks within 10 ms and keeps bursts
+under 2 ms after the intro. In one run the strong portions measured
+0.50–0.69 ms in SF1 and 0.69–0.85 ms in SF2. The former 10 ms minimum
+is now 30 samples (0.625 ms). This estimates an audible transient.
+It does not measure the actual speaker gate interval or reproduce the
+filter tail.
+
+Use the [walk tests](replay.md#walking-cadence) for a sixteen-step
+comparison at 3000 cycles. Both scripts request one second between
+Right presses. DOSBox autotype and the SDL audio disk driver do not
+guarantee identical guest input times. Measure the gap between clicks
+on poses one and four. DOS uses detected audio onsets under 250 ms
+apart. SDL uses speaker commands and checks which pose fired each one.
+
+| Game | DOS pairs | DOS range and median (ms) | SDL pairs | SDL range and median (ms) |
+| --- | ---: | --- | ---: | --- |
+| SF1 | 15 | 124–170, 153 | 16 | 114–171, 143 |
+| SF2 | 16 | 115–164, 137 | 16 | 120–169, 142 |
+
+One SF1 pair was missing from the detected audio. The previous two-step
+SDL baseline gave 86 and 114 ms in SF1 and 89 and 79 ms in SF2.
+The faster half-second DOS input script gave smaller SF2 gaps of
+113–124 ms. Changing input spacing changes which timer phases are sampled.
+The median check catches large regressions on this script. It cannot
+establish matching behavior for every key phase or sustained movement.
+
+### Starport idle animation
+
+[SF1 WF3A9](../starflt1-out/overlays/PORTMENU-OV.c#L1623) and
+[SF2 WF42A](../starflt2-out/overlays/PORTMENU-OV.c#L1224) check a
+40-second deadline and a random draw. Each successful check triggers
+four pairs of mask changes with display synchronization, 50 ms and
+150 ms waits, and a click on the return pose. The guest can run many
+checks between sequences. Their frequency depends on polling speed.
+
+[Idle tests](replay.md#live-input-and-idle-tests) measured the first
+15 seconds from the first detected idle tap. The short-gap median
+includes successive taps 175–250 ms apart so longer pauses do not
+dominate the result. DOSBox Staging used fixed 3000 cycles with the
+normal core on this Mac. DOS timestamps are click onsets. SDL timestamps
+are the return to the initial mask, just before the click.
+
+| Game | DOS median | SDL median | DOS taps | SDL taps |
+| --- | ---: | ---: | ---: | ---: |
+| SF1 | 214.0 ms | 214 ms | 45 | 49 |
+| SF2 | 217.2 ms | 220 ms | 43 | 40 |
+
+These are single input sequences with different random histories.
+The short gaps are close. SF1 produced more taps in this window.
+Compare multiple seeds and poll counts before changing the idle trigger.
+The walking cadence discrepancy above remains separate.
+
+## Earlier host-clock measurements
 
 Starflight benchmarks the computer while displaying the police warning.
 [WF069](../starflt1-out/overlays/GAME-OV.c#L2760) times 100 × 1,000
@@ -19,7 +182,7 @@ applies a minimum of one and writes the result to MPS at 0x5245.
 [Starflight 2 equivalent](../starflt2-out/overlays/MODGAME.c#L2997)
 are useful calibration points. Starflight 2 stores MPS at 0x53a9.
 
-I measured five launches of the Starflight 1 reference set on this Apple
+Before the scheduler change I measured five launches of the Starflight 1 reference set on this Apple
 Silicon Mac with an optimized temporary build, dummy SDL audio and video,
 software rendering and scripted input. The probe logged the divisor at
 the [division operation](../src/emul/call.c#L1178) when the dividend was
@@ -60,12 +223,12 @@ path before drawing a conclusion.
 
 | Mechanism | Original behavior | Current risk and proposed treatment |
 | --- | --- | --- |
-| Clock reads and waits | [TIME and MS](../starflt1-out/starflt.c#L8892) read the PC timer and poll a two-word millisecond value. | [TIME](../src/emul/call.c#L1711) uses gettimeofday, truncates to 32 bits, and accelerates non-SDL builds 10×. Derive both words from virtual elapsed time. Preserve high word at 0x188, low at 0x18A, wrap and guest comparison semantics. |
+| Clock reads and waits | [TIME and MS](../starflt1-out/starflt.c#L8892) read the PC timer and poll a two-word millisecond value. | SF1 SDL now samples the guest timer. Extraction tools retain their earlier behavior. SF2 runs the original code. |
 | Processor-dependent loops | The startup benchmark, [damage](../starflt1-out/overlays/DAMAGE-OV.c#L1426) and [explosions](../starflt1-out/overlays/DPART-OV.c#L564) use work counts. | Charge deterministic guest time for work. Preserve random draws and loop side effects. A fixed sleep per word distorts long operations. |
-| Display synchronization | [DISPLAY-WAIT](../starflt1-out/starflt.c#L20622) polls a video status bit through a transition sequence. EGA and other modes select different bits. | [The emulator](../src/emul/call.c#L2008) presents a frame immediately. Model the measured guest video phase. A call during an active retrace must observe the proper subsequent edges. Host refresh is independent. |
+| Display synchronization | [DISPLAY-WAIT](../starflt1-out/starflt.c#L20622) polls a video status bit through a transition sequence. EGA and other modes select different bits. | SF1 EGA yields until the next modeled retrace. SF2 exposes a coarse vertical pulse. Compare against hardware polling and page changes. |
 | Simulation and deadlines | [PARALLE](../starflt1-out/starflt.c#L25464) checks TIME-PASSING. [The hour test](../starflt1-out/starflt.c#L25383) compares elapsed time against REAL-MS, initially 10,000 ms. | Preserve gating, update order and the strict comparison. The code records the current update time and advances one hour per eligible call. A generic repeating timer could change stardates, energy and encounters. |
-| Input | [KEY and polling](../src/emul/call.c#L708) follow different paths. | [SDL polling](../src/emul/graphics.c#L615) may wait 1 ms per poll. Give the VM a nonblocking timestamped queue. Keep deadlines alive while polling. A blocking read should suspend only the work the guest actually blocks. |
-| Speaker and music | [TONE](../starflt1-out/starflt.c#L8253) programs a timer divisor. [SONG](../starflt1-out/starflt.c#L23479) sets phrase and note state. | [The SDL callback](../src/emul/speaker.c#L54) advances its own music clock. Rapid tone updates may collapse into the last value seen by a callback. Preserve each timed change and test against captures. |
+| Input | [KEY and polling](../src/emul/call.c#L708) follow different paths. | SF1 SDL polls without a timeout and yields on blocking reads. Check deadlines with keys delivered near expiry. |
+| Speaker and music | [TONE](../starflt1-out/starflt.c#L8253) programs a timer divisor. [SONG](../starflt1-out/starflt.c#L23479) sets phrase and note state. | The guest thread renders timed events. Test rapid divisor changes and same-sample events against DOSBox captures. |
 
 ## Sound needs three measurements
 
@@ -86,7 +249,7 @@ path before drawing a conclusion.
    rougher even when a held tone stays fixed. Compare a spectrogram and
    the time between tone changes at all three speeds. Also measure the
    [zero-delay footstep](../starflt1-out/overlays/PORTMENU-OV.c#L1380).
-   The current 10 ms minimum pulse is a workaround, not a measured duration.
+   See the pulse measurements above.
 
 Record speaker gate and divisor writes with guest timestamps and sequence
 numbers. Convert intervals to sample positions using an integer remainder
@@ -130,6 +293,13 @@ measure. Do not add an arbitrary 550 ms to force a five-second result.
 
 ### Communication
 
+[Field measurements](sdl-field-tests.md) compare the SF1 flux loop and
+SF2 orbital rotation, surface turns and weather with DOSBox.
+
+See the [SF2 Gorzek measurements](sf2-gorzek.md) for a speed-dependent
+zero talk threshold, the 15-second reply timer, the 60-second weapon
+prompt and the two record updates. The following timings apply to SF1.
+
 SET-TIRED-TIME adds 20,000 ms. The [expiry predicate](../starflt1-out/overlays/COMM-OV.c#L3404)
 uses a strict less-than test, so equality alone does not expire it.
 The [response logic](../starflt1-out/overlays/COMM-OV.c#L4140) also checks
@@ -144,8 +314,7 @@ a checkpoint after the timer has been armed.
 
 Honor guest writes that restore TIME on menu exit. Rebase the guest
 clock against the scheduler at that point so the next TIME read continues
-from the restored value. SDL currently overwrites both words from host
-wall time on each read. Keep the underlying scheduler monotonic so a guest
+from the restored value. Keep the underlying scheduler monotonic so a guest
 clock restore does not replay device events.
 
 Use a single 64-bit virtual timeline with fractional remainders. Track CPU
@@ -240,10 +409,106 @@ reference jitter. A missed response, extra attack, missing sound or changed
 turn order under deterministic replay is a correctness issue regardless
 of average frame rate.
 
-The [SF2 SDL runner](../src/emul/sf2.c) currently budgets 15,000 emulated
-instructions per 5 ms slice and advances the BIOS timer at the nominal
-PIT rate. VGA retrace is approximated. These are provisional settings.
-Unicorn instruction counts are not equivalent to DOSBox cycles. Repeat
-calibration independently for Starflight 2. Its [music overlay](../starflt2-out/overlays/MUSIC.c#L1329)
-also contains a speed benchmark. Sharing the clock implementation does not
-establish that either game should use the other's profile.
+SF2's [music overlay](../starflt2-out/overlays/MUSIC.c#L1329)
+also contains a speed benchmark. It still needs independent validation.
+
+## Launch countdown measurements
+
+Run `python3 -B tests/dos_timing.py --countdown` with DOSBox Staging
+at 3000 cycles. Allow about three minutes. For SDL run
+`python3 -B tests/replay.py 1 --launch` and repeat with game 2.
+Both use the same disposable preflight data. The DOS scripts rely on
+autotype timing and can miss menu selections. An incomplete pulse train
+fails the probe. The scripts enter dummy answers. Discard any resulting
+game state.
+
+| Game | Pulses | DOSBox onset gaps (ms) | SDL onset gaps (ms) | SDL tone to next effect (ms) |
+| --- | ---: | --- | --- | ---: |
+| SF1 | 5 | 942, 1017, 963, 1018 | 983, 989, 988, 989 | 5126 |
+| SF2 | 3 | 946, 974 | 963, 1043 | 3236 |
+
+The table shows the first complete capture per game. A second run gave
+936, 1021, 967 and 1021 ms for SF1 and 949 and 986 ms for SF2. The original
+[SF1 loop](../starflt1-out/overlays/LAUNCH-OV.c#L201) starts at five
+and the [SF2 loop](../starflt2-out/overlays/LAUNCH-OV.c) at three.
+Both program divisor 10000, about 119 Hz. SDL measures guest speaker
+gate commands. DOS measures the left channel of the disk driver's
+48 kHz stereo float output using a 0.02 threshold. For a pulse that
+overlaps the preceding effect in SF1, the detector finds a sustained
+run of rising zero crossings 350–450 samples apart. This estimates the
+start of stable pitch. The audible envelope can be shorter than the
+gate duration. DOS audio time, guest milliseconds and host wall time
+need independent calibration.
+
+The SDL launch replays check the pulse count and alternation, the
+interval between starts, gate widths and time until the next effect.
+The bounds are regression limits for the current SDL profile. These
+measurements do not establish DOS-equivalent animation or justify a
+global speed adjustment.
+
+## Rapid direction input
+
+Run `python3 -B tests/replay.py 1 --burst` and substitute 2 for SF2.
+The scripts send four 40 ms Right presses 80 ms apart. The analogous
+DOSBox Staging 0.83.1 autotype uses -p 0.04 with a key release between
+presses. `python3 -B tests/dos_timing.py --burst` captures fresh SF1
+footsteps. `python3 -B tests/dos_saves.py --burst` checks displacement
+after cold load, four presses, DOS resave and SDL continuation. Use the
+visible final position because the disk copy of PORTMENU can lag.
+
+SF1 produced six clicks (three strides) in the fresh DOS capture. The
+reloaded DOS run advanced two strides. The SDL scripts gave three fresh
+and two restored at the tested input phases. Before the change, fresh
+SDL processed all four and finished 789 ms after release. The last pose
+now finishes 518 ms after release. The game still completes a stride in
+progress and can have one more pending. The step count varies with timing.
+
+SF1 XKEYINT at b40e reads port 60h. On a make code it copies BIOS
+0040:001c to 0040:001a before chaining to the BIOS handler. This empties
+the keyboard buffer. SDL limits this behavior to adjacent arrows while
+IRQ 1 points at 0192:b40e to preserve typed input and actions. SF2 has
+similar code at b22a, but the cold-load DOS trial took all four steps
+twice. Keep its SDL queue unchanged pending wider measurements.
+
+## SF1 flux timing
+
+The HYPER-OV >FLUX-NODE and HYPERMSG-OV WF001 paths both invoke
+OVFLUX-EFFECT. Each of 150 frames draws ten dots and issues ten tone
+commands. No explicit delay controls the loop. The normal SDL budget
+gave a 357 ms gate. At 176 Forth words per millisecond while FLUX-EFFECT
+is loaded, the same speaker gate lasts 779 ms. The scheduler continues
+to advance input, audio and guest clocks. Existing saves keep the same
+base timing profile.
+
+`python3 -B tests/dos_timing.py --flux direct --cycles 1500 3000 6000`
+substitutes the effect for PORTM after EGA setup in a disposable copy.
+It brackets the loop with TIME 2@ and outputs both samples to a file.
+Two runs per setting gave 1593, 769 and 390 ms respectively.
+`python3 -B tests/dos_timing.py --flux launch` reaches the same loop
+through the preflight launch path and measured 796 ms at 3000 cycles.
+These are guest-clock samples. They exclude node setup, destination
+updates and the remaining delay until the navigator accepts input.
+
+## SF2 flux timing
+
+Run `make test-dos-flux` for both games or add `--game 2` to either
+Python command above to isolate SF2. The SF2 probe checks the PORTM
+call at STAR2A offset 0x3dba3 before redirecting it in direct mode.
+Both modes verify the 14 loop bytes at STAR2B offset 0x4a6fb and time
+the original 150 HYPER-FRAME calls. The launch path retains PORTM.
+The patched copy terminates after writing the timestamps.
+
+| DOSBox Staging normal core | Direct SF2 loop | SF2 launch loop |
+| --- | ---: | ---: |
+| 1500 cycles | 4678 ms | |
+| 3000 cycles | 2323 ms | 2320 ms |
+| 6000 cycles | 1152 ms | |
+
+Each SF2 measurement repeated twice with the same result. The SDL VGA
+launch replay measured 2233 ms from speaker enable to disable, 87 ms
+shorter than the DOS launch loop (3.75%). The two boundaries differ by
+the timer reads and speaker calls. The regression allows 5% around
+2320 ms and checks for 1500 tone commands inside the gate. This is
+a local tolerance for this effect. The global CPU budget is unchanged.
+The separate variable-length JUMPFX loop, travel between nodes and
+the time until controls respond still need independent measurements.

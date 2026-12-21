@@ -1,7 +1,10 @@
 # What the DOS games actually save
 
 See the [starting image and resume audit](start-and-resume.md) for player
-records, startup resets and values restored from the stacks.
+records, startup resets and values restored from the stacks. The
+[field tests](sdl-field-tests.md) exercise SF1 flight and combat and
+SF2 terrain vehicle controls. The [Gorzek transfer](sf2-gorzek.md)
+checks the two weapon records across DOS and SDL saves.
 
 **General byte compatibility remains unproven.** The [SF2 SDL cross-check](#sf2-sdl-cross-check) covers one starport scenario. We can
 preserve the exact files from a completed DOS save today. Producing a new
@@ -9,6 +12,10 @@ save that DOS can resume requires the guest memory layout, stacks, overlay
 writes and disk protocol to work together. Both games store a continuation
 of the running Forth program. A record of crew, cargo and world state alone
 would lose the point at which execution resumes.
+
+The [original overlay code and x86 tests](forthought.md#dictionary-pointers-in-saves)
+also confirm that SF1 saves four live dictionary pointers in each saved
+overlay header, even when their values happen to be unchanged.
 
 ## What was tested
 
@@ -211,6 +218,45 @@ it onto STAR2A.COM and STAR2B.COM in a fresh installed directory.
   were 0x28c6 and 0x28c7. The remaining differences include stack data.
   No other installed source files changed in these runs.
 
+## Versioned SDL saves
+
+`make test-dos-saves` runs [both starport tests](../tests/dos_saves.py)
+in temporary directories, using DOSBox Staging with the normal core at
+3000 cycles. Each starts with a versioned SDL save and the playtest
+balance. The harness puts its pair in a private DOS installation, moves
+right once, saves and verifies the DOS result. SF2 waits for both
+LASTSAVE files to match both complete live disks before ending the
+disposable DOS session. A fresh SDL process loads the DOS pair, moves
+again and resaves to RAM. The final walker coordinates are (58,99) in
+SF1 and (36,82) in SF2. The originals stay unchanged. This covers these
+specific continuations.
+
+The SF1 purchase case (`python3 -B tests/dos_saves.py --purchase`)
+uses `--dev` and buys two cargo pods before saving in SDL. After DOS moves the walker
+and saves, the ship has three pods and both BANK balances are 8,999,000.
+SDL continues from the DOS position and ends at (100,52). For all
+round trips the final RAM-only save must write the SF1 block containing
+the checksum and resume flag or every block of both SF2 LASTSAVE files.
+
+### Bridge round trips
+
+`make test-dos-bridge` launches from a disposable preflight fixture,
+saves the bridge in SDL slot 4, then boots DOSBox with that pair.
+DOS selects the next officer with Down and saves. The test checks the
+save flag, checksum and unchanged eight bank bytes. SF2 also requires
+both LASTSAVE copies to match their working disks. A fresh RAM-only
+SDL replay loads the DOS result, verifies the changed screen, presses
+Up and checks that the original frame returns before saving.
+
+| Game | Restored SI / BP | Before DOS | After DOS Down | After SDL Up |
+| --- | --- | --- | --- | --- |
+| SF1 | 4a56 / f79a | 5c9e3465 | 9609b1e5 | 5c9e3465 |
+| SF2 | f360 / f792 | 4568fdfd | 17b290fd | 4568fdfd |
+
+The hashes are SDL framebuffer checks at the active ship controls.
+They establish a visible selection change across the handoff. DOS
+pixels, elapsed timers and every byte on disk can still differ.
+
 ## SF2 SDL cross-check
 
 The [SF2 SDL runner](../src/emul/sf2.c) executed the original SF2
@@ -252,6 +298,5 @@ reload and continuation in each direction, plus a byte-level explanation
 of differences. Test SDL against DOS before using SDL as a reference for
 Apple. Include crew creation, cargo, planetary changes, flight, encounters,
 death, interrupted writes, alternate memory and display configurations,
-and repeated saves. These starport tests establish none of those broader
-cases. A [scenario conversion](save-state.md#recreating-a-test-scenario)
+and repeated saves. The tests above cover only specific paths. A [scenario conversion](save-state.md#recreating-a-test-scenario)
 can still support a narrower comparison when exact continuation is unavailable.

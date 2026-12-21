@@ -2,6 +2,7 @@
 #include<stdlib.h>
 
 #include "fract.h"
+#include "sf1_divide.h"
 
 void RRND()
 {
@@ -394,8 +395,8 @@ void NEWSTD()
     unsigned int ratio1 = Read16(0xe35e); // RATIO
     unsigned int ratio2 = Read16(0xe360); // RATIO
     //printf("NEWSTD %i %i %i\n", ax, ratio2, ratio1);
-    ax = (ax * ratio2) / ratio1;
-    if (((signed int)ax) <= 0) // not sure
+    ax = Sf1Unsigned(ax * ratio2, ratio1).quotient;
+    if ((int16_t)ax <= 0) // JG after OR AX,AX
     {
         ax = 1;
     }

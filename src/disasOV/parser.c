@@ -145,6 +145,7 @@ int DisasmRange(int offset, int size, int ovidx, int minaddr, int maxaddr)
         int newoffset = disasm(0x0, (unsigned)offset, mem, buffer);
         int len = newoffset-offset;
         pline[currentoffset].isasm = TRUE;
+        pline[currentoffset].asmlen = len;
         for(i=0; i<len; i++)
         {
             pline[offset].done = TRUE;

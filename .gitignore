@@ -27,3 +27,10 @@ extractvessels1
 /dist/
 
 .DS_Store
+
+# Local SDL save databases and SQLite journals contain entire game disks.
+sf[12].sqlite3*
+replay-sf[12].sqlite3*
+
+# Local gameplay recordings include in-game keystrokes.
+*.sfr

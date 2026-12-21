@@ -72,6 +72,26 @@ zero-based and inclusive, relative to the individual file.
 | STAR2A.COM | SAVE | 76,800–244,799 | 168,000 spaces |
 | STAR2B.COM | INSTANCE | 4,096–178,895 | Identical world data |
 
+## Starting equipment and startup credit
+
+All eight supplied sets and the loose copy agree on the ship at
+STAR2B.COM offset 0x22b7c. The [starting-state audit](start-state.csv)
+follows the player links to find it. [CONFIG-OV](../starflt2-out/overlays/CONFIG-OV.c#L457)
+counts six cargo bays (mask 0x003f at SHIP +0x1f), one jump pod (+0x56)
+and zero blasto pods (+0x57). This explains the displayed total of seven.
+The [class display](../starflt2-out/overlays/CONFIG-OV.c#L771) reads the
+low three bits at +0x14, +0x1a, +0x12, +0x1c and +0x1e. In screen order
+the engines, shields, armor, missiles and lasers are 1/1/1/0/1.
+Preserve this equipment when starting a fresh campaign.
+
+The testing credit is present in every MODGAME payload at STAR2A.COM
+offset 0x3dd55, except that the untagged installer places it at 0x3dd49.
+In the reference, [START](../starflt2-out/overlays/MODGAME.c#L3524)
+calls [WF402](../starflt2-out/overlays/MODGAME.c#L3407) before checking
+the timestamp. It prints the credit and requests a 3000 ms wait.
+The SDL replay checks that the two BIOS scroll requests leave each
+startup line on its own row.
+
 ## Verification
 
 Run `shasum -a 256 -c docs/starflight2.sha256` from the repository root.

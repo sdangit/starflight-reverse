@@ -1,9 +1,11 @@
 #ifndef SPEAKER_H
 #define SPEAKER_H
 
-enum { MUSIC_SIZE = 0x320 }; // HIMUS copies this many bytes into MUSSEG.
+#include "guest_audio.h"
+void SpeakerPosition(unsigned index, unsigned budget);
 #ifdef SDL
-void SpeakerInit(void);
+void SpeakerInit(unsigned frames);
+void SpeakerMillisecond(void);
 void SpeakerEnable(int enabled);
 void SpeakerTone(unsigned short divisor);
 void SpeakerMusic(const unsigned char *segment);

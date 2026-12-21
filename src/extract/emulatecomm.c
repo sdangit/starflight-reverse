@@ -29,8 +29,7 @@ void Continue()
 int main()
 {
   InitCPU();
-  InitEmulator();
-  GraphicsInit();
+  if (!InitEmulator() || !GraphicsInit()) return 1;
   EnableInterpreter();
   DisableInterpreterOutput();
   Continue();

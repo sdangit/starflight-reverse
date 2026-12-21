@@ -4,20 +4,141 @@
 #include <SDL.h>
 #include "../src/emul/graphics.h"
 
-extern uint32_t *pixels;
+
+
+static void keyEvent(Uint32 type, SDL_Keycode sym, int repeat)
+{
+    SDL_Event event = {0};
+    event.type = type;
+    event.key.keysym.sym = sym;
+    event.key.repeat = repeat;
+    assert(SDL_PushEvent(&event) == 1);
+}
+
+static void inputTest(void)
+{
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    SDL_Event sound = {0};
+    sound.type = SDL_KEYDOWN;
+    sound.key.keysym.sym = SDLK_s;
+    sound.key.keysym.mod = KMOD_LCTRL;
+    assert(SDL_PushEvent(&sound) == 1);
+    assert(GraphicsPollInput(0) && GraphicsReadKey(0) == 0x13);
+    keyEvent(SDL_KEYDOWN, SDLK_RIGHT, 0);
+    assert(GraphicsPollInput(0));
+    assert(GraphicsReadKey(1) == 333 && GraphicsReadKey(0) == 333);
+    for (int i = 0; i < 1000; i++) keyEvent(SDL_KEYDOWN, SDLK_RIGHT, 1);
+    const unsigned first = 500;
+    assert(GraphicsPollInput(first - 1));
+    assert(!GraphicsCharsInBuffer());
+    assert(GraphicsPollInput(first));
+    assert(GraphicsReadKey(0) == 333 && !GraphicsCharsInBuffer());
+    // Even after a long animation only one repeat is due.
+    assert(GraphicsPollInput(2000));
+    assert(GraphicsReadKey(0) == 333 && !GraphicsCharsInBuffer());
+    // 500 + 46*33 = 2018, even though the last read was at 2000.
+    assert(GraphicsPollInput(2017) && !GraphicsCharsInBuffer());
+    assert(GraphicsPollInput(2018));
+    assert(GraphicsReadKey(1) == 333);
+    for (int i = 0; i < 1000; i++) keyEvent(SDL_KEYDOWN, SDLK_RIGHT, 1);
+    keyEvent(SDL_KEYUP, SDLK_RIGHT, 0);
+    keyEvent(SDL_KEYDOWN, SDLK_RIGHT, 1);
+    assert(GraphicsPollInput(2200));
+    assert(!GraphicsCharsInBuffer());
+    assert(GraphicsPollInput(5000) && !GraphicsCharsInBuffer());
+
+    GraphicsXKey(1);
+    for (int i=0; i<4; i++) {
+        keyEvent(SDL_KEYDOWN, SDLK_RIGHT, 0);
+        keyEvent(SDL_KEYUP, SDLK_RIGHT, 0);
+    }
+    assert(GraphicsPollInput(5010));
+    assert(GraphicsReadKey(0) == 333 && !GraphicsCharsInBuffer());
+    keyEvent(SDL_KEYDOWN, SDLK_LEFT, 0);
+    keyEvent(SDL_KEYDOWN, SDLK_UP, 0);
+    keyEvent(SDL_KEYUP, SDLK_UP, 0);
+    assert(GraphicsPollInput(5020));
+    assert(GraphicsReadKey(0) == 328 && !GraphicsCharsInBuffer());
+    GraphicsXKey(0);
+    keyEvent(SDL_KEYDOWN, SDLK_LEFT, 0);
+    keyEvent(SDL_KEYDOWN, SDLK_UP, 0);
+    keyEvent(SDL_KEYUP, SDLK_UP, 0);
+    assert(GraphicsPollInput(5030));
+    assert(GraphicsReadKey(0) == 331 && GraphicsReadKey(0) == 328);
+    GraphicsXKey(1);
+
+    // Taps shorter than a guest step remain single, ordered actions.
+    keyEvent(SDL_KEYDOWN, SDLK_LEFT, 0);
+    keyEvent(SDL_KEYUP, SDLK_LEFT, 0);
+    keyEvent(SDL_KEYDOWN, SDLK_RETURN, 0);
+    keyEvent(SDL_KEYDOWN, SDLK_DOWN, 0);
+    assert(GraphicsPollInput(5100));
+    assert(GraphicsReadKey(0) == 331);
+    assert(GraphicsReadKey(0) == 13);
+    assert(GraphicsReadKey(0) == 336);
+    keyEvent(SDL_KEYDOWN, SDLK_UP, 0);
+    keyEvent(SDL_KEYUP, SDLK_DOWN, 0);
+    assert(GraphicsPollInput(5500) && GraphicsReadKey(0) == 328);
+    assert(GraphicsPollInput(5500 + first) && GraphicsReadKey(0) == 328);
+
+    SDL_Event focus = {0};
+    focus.type = SDL_WINDOWEVENT;
+    focus.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+    assert(SDL_PushEvent(&focus) == 1);
+    assert(GraphicsPollInput(6200) && !GraphicsCharsInBuffer());
+}
 
 static void checkPixel(int x, int y, int color)
 {
     int offset = (199 - y) * 2 * 640 + x * 4;
     for (int row = 0; row < 2; row++)
         for (int col = 0; col < 4; col++)
-            assert(pixels[offset + row * 640 + col] == (uint32_t)colortable[color]);
+            assert(GraphicsFrame().pixels[offset + row * 640 + col] == (uint32_t)colortable[color]);
 }
 
 int main(void)
 {
-    GraphicsInit();
+    assert(!GraphicsFrame().pixels);
+    assert(GraphicsInit());
+    GraphicsMode(0);
+    GuestFrame frame = GraphicsFrame();
+    assert(frame.pixels && frame.width == 640 && frame.height == 200);
+    assert(frame.bytesPerRow == 640 * sizeof(uint32_t));
+    inputTest();
     GraphicsMode(1);
+    assert(GraphicsFrame().height == 400);
+#ifdef STARFLT2
+    static unsigned char vga[320*200], dac[768];
+    vga[31999] = 1;
+    dac[3] = 63;
+    dac[5] = 21;
+    GraphicsVGA(vga,dac,0x13);
+    frame = GraphicsFrame();
+    assert(frame.pixels[198*640+638] == 0xff0055 && frame.pixels[199*640+639] == 0xff0055);
+#endif
+    GraphicsClear(6);
+    GraphicsSelectView(1);
+    GraphicsClear(8);
+    GraphicsPixel(0, 0, 2);
+    GraphicsPixel(71, 119, 4);
+    GraphicsPixel(72, 0, 7);
+    GraphicsPixel(0, 120, 7);
+    assert(GraphicsReadPixel(0, 0) == 2 && GraphicsReadPixel(71, 119) == 4);
+    GraphicsSelectView(0);
+    checkPixel(4, 72, 6);
+    GraphicsShowView();
+    checkPixel(4, 72, 2);
+    checkPixel(75, 191, 4);
+    checkPixel(50, 100, 8);
+    checkPixel(3, 72, 6);
+    checkPixel(76, 191, 6);
+    checkPixel(4, 71, 6);
+    checkPixel(75, 192, 6);
+    for (int i = 0; i < 16; i++)
+    {
+        GraphicsPixel(i, 199, i);
+        assert(GraphicsReadPixel(i, 199) == i);
+    }
     GraphicsFillRect(-1, -1, 160, 200, 6);
     checkPixel(0, 0, 6);
     checkPixel(159, 199, 6);
@@ -35,20 +156,6 @@ int main(void)
     checkPixel(3, 199, 6);
     checkPixel(4, 199, 4);
 
-    // The next step changes WEBFC before the old sprite is erased.
-    GraphicsPixel(20, 100, 3);
-    GraphicsPortRegion(103, 0);
-    GraphicsFillRect(20, 89, 28, 100, 15);
-    GraphicsPixel(4, 85, 9); // outside the 18-line band
-    GraphicsPortRegion(106, 1);
-    checkPixel(20, 100, 3);
-    checkPixel(28, 89, 6);
-    checkPixel(4, 85, 9);
-    GraphicsPortRegion(106, 0);
-    GraphicsFillRect(22, 92, 30, 103, 15);
-    GraphicsPortRegion(103, 1);
-    checkPixel(30, 103, 6);
-
     for (int i = 0; i < 5; i++) GraphicsPixel(5, i, i);
     GraphicsCopyBlock(5, 3, 5, 0, 5, 4);
     for (int i = 1; i <= 4; i++) checkPixel(5, i, i - 1);
@@ -62,10 +169,31 @@ int main(void)
     event.key.keysym.sym = SDLK_LEFT;
     int pushed = SDL_PushEvent(&event);
     assert(pushed == 1);
+    assert(GraphicsPollInput(0));
     assert(GraphicsCharsInBuffer());
     assert(GraphicsCharsInBuffer());
-    assert(GraphicsGetChar() == 331);
+    assert(GraphicsReadKey(0) == 331);
     checkPixel(0, 199, 6);
+    GraphicsDeferPresentation();
+    GraphicsClear(6);
+    for (int i = 0; i < 500; i++) GraphicsUpdate();
+    assert(GraphicsPresentFrame() == 1);
+    assert(GraphicsPresentFrame() == 0);
+    // Rendering at different host rates must leave guest pixels unchanged.
+    unsigned fingerprint = 0;
+    for (unsigned hz = 30; hz <= 120; hz *= 2) {
+        GraphicsClear(0);
+        unsigned presents = 0;
+        for (unsigned ms = 0; ms < 1000; ms++) {
+            GraphicsPlot(ms % 160, ms % 200, ms & 15, 1);
+            GraphicsFlushPlots();
+            if ((ms+1)*hz/1000 != ms*hz/1000) presents += GraphicsPresentFrame();
+        }
+        assert(presents == hz);
+        if (hz == 30) fingerprint = GraphicsFingerprint();
+        assert(fingerprint == GraphicsFingerprint());
+    }
     GraphicsQuit();
+    assert(!GraphicsFrame().pixels);
     return 0;
 }

@@ -1,3 +1,4 @@
+#include "../reference_input.h"
 #include<stdio.h>
 #include<stdlib.h>
 #include<string.h>
@@ -23,15 +24,19 @@ static void IndexCode(int ov, int start, int end)
     const char *unit = ov < 0 ? "base" : overlays[ov].name;
     for (int i = 0; i < nwords; i++) {
         WORD *w = &dictionary[i];
-        if (w->ovidx == ov)
-            fprintf(indexFile, "%s\tW\t%x\t%x\t%s\n", unit, w->wordp,
-                    w->codep, GetWordName(w));
+        if (w->ovidx != ov) continue;
+        if (w->size > 0 && w->codep == 0x1d29)
+            fprintf(indexFile, "%s\tV\t%x\t%x\n", unit, w->wordp, w->size);
+        fprintf(indexFile, "%s\tW\t%x\t%x\t%s\n", unit, w->wordp,
+                w->codep, GetWordName(w));
     }
     for (int i = start; i + 1 < end; i++) {
         int raw = mem[i] | (mem[i+1] << 8);
         if (pline[i].word)
             fprintf(indexFile, "%s\t%c\t%x\t%x\n", unit,
                     raw + 2 == pline[i].word ? 'C' : 'R', i, pline[i].word);
+        if (pline[i].asmlen)
+            fprintf(indexFile, "%s\tA\t%x\t%x\n", unit, i, pline[i].asmlen);
         if (pline[i].isasm && mem[i] == 0xcd)
             fprintf(indexFile, "%s\tI\t%x\t%x\n", unit, i, mem[i+1]);
     }
@@ -82,14 +87,7 @@ void ParseOverlay(int ovidx)
 void LoadSTARFLT()
 {
     memset(mem, 0, 0x10000);
-    FILE *fp = fopen(FILESTAR0, "rb");
-    if (fp == NULL)
-    {
-        fprintf(stderr, "Error: Cannot find file %s\n", FILESTAR0);
-        exit(1);
-    }
-    int ret = fread(&mem[0x100], FILESTAR0SIZE, 1, fp);
-    fclose(fp);
+    ReadReference(FILESTAR0, mem + 0x100, FILESTAR0SIZE);
 }
 
 void ParseStarFltDict()
