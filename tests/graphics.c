@@ -153,6 +153,37 @@ int main(void)
     frame = GraphicsFrame();
     assert(frame.width == 720 && frame.height == 348);
     assert(frame.pixels[74*720+40] == 0xffffff && !frame.pixels[74*720+41]);
+
+    // Alternate single dots across the active image. The blank Hercules
+    // border must stay outside the viewport, even after a resize.
+    for (unsigned y=74; y<274; y++)
+        memset(memory+0xb0000+y%4*8192+y/4*90+5,0xaa,80);
+    unsigned before = GraphicsFingerprint();
+    SDL_Window *window = GraphicsWindow();
+    SDL_Renderer *renderer = SDL_GetRenderer(window);
+    for (int w=640; w<=800; w+=160) {
+        SDL_SetWindowSize(window,w,480);
+        assert(GraphicsPresentFrame());
+        int left = (w-640)/2;
+        for (int y=0; y<480; y+=479) {
+            SDL_Rect line = {0,y,w,1};
+            uint32_t dots[800];
+            assert(!SDL_RenderReadPixels(renderer,&line,SDL_PIXELFORMAT_RGB888,dots,sizeof dots));
+            for (int x=0; x<w; x++)
+                assert((dots[x]&0xffffff) == (x>=left && x<left+640 && !(x%2) ? 0xffffff : 0));
+        }
+    }
+    // Ten source rows should occupy 24 output rows at 640x480.
+    for (unsigned y=74; y<84; y++)
+        memset(memory+0xb0000+y%4*8192+y/4*90+5,0xff,80);
+    assert(GraphicsPresentFrame());
+    SDL_Rect column = {81,0,1,480};
+    uint32_t dots[480];
+    assert(!SDL_RenderReadPixels(renderer,&column,SDL_PIXELFORMAT_RGB888,dots,sizeof(*dots)));
+    for (int y=0; y<480; y++) assert((dots[y]&0xffffff) == (y<24 ? 0xffffff : 0));
+    for (unsigned y=74; y<84; y++)
+        memset(memory+0xb0000+y%4*8192+y/4*90+5,0xaa,80);
+    assert(GraphicsFingerprint() == before);
     GraphicsMode(1);
 #endif
     GraphicsClear(6);

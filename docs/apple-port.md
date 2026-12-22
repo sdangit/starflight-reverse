@@ -23,10 +23,10 @@ how much of the original execution timing the interpreter needs to model.
   disassemblers produce C-style analysis files. The SF1 path uses
   [Step and Call](../src/emul/call.c#L2809) to interpret the supplied game
   data. It does not link the generated game C.
-- Starflight 1 boots on Apple Silicon. Scripted tests have reached the
-  starport and Operations. SDL presents a software framebuffer and plays
-  PC speaker effects and intro music. Unimplemented drawing operations,
-  incomplete timing and unverified later gameplay make this a prototype.
+- Both reference builds reached their endgames on Apple Silicon. Players
+  resumed exported saves in DOS and triggered both endings there. The
+  [field tests](sdl-field-tests.md) distinguish manual coverage from
+  automated checks and document timing and display limitations.
 - [Disk writes](../src/emul/call.c#L165) update private RAM.
   [Completed saves](save-state.md#sdl-version-1) persist in versioned slots.
   [Global CPU state](../src/cpu/cpu.h), hardcoded paths and
@@ -111,7 +111,12 @@ The [game's menu](../starflt1-out/overlays/GAME-OV.c#L2652) selects code,
 and [display waits](../starflt1-out/starflt.c#L20622). Its EGA selection sets
 MONITOR to 3 and ?EGA to true. Composite uses 3 with ?EGA false. The
 [SDL frontend](../src/emul/graphics.c) presents one software framebuffer
-in a 640 × 480 window. Use each frame’s width, height and stride when
+in a resizable 4:3 viewport. For Hercules, SDL samples the 640 × 200
+rectangle at (40, 74) within the original 720 × 348 frame. This gives
+a 5:12 dot aspect ratio while retaining the full buffer for replay.
+The SF1 window starts at 640 × 480. The renderer
+fits the image to the drawable in physical pixels on Retina displays.
+Use each frame’s width, height and stride when
 presenting it in the native app.
 
 For the native app, default to EGA through the game's own initialization

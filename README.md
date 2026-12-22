@@ -1,4 +1,8 @@
-# Starflight-Reverse #
+# Starflight-Reverse for macOS
+
+This fork runs Starflight 1 and 2 on macOS through SDL. Both games
+require original game files. See the [documentation index](docs/README.md)
+or skip to the [original upstream README](#original-upstream-readme).
 
 ## Building and running on macOS
 
@@ -29,6 +33,11 @@ Options. Allow a few seconds for the original screen conversion. Press
 3 to change display mode, 2 to resume or 9 to end the session. Option 1 saves
 and exits after acknowledgement. Allow time for the guest to reload
 and restore the screen on the next launch.
+
+SF1 starts at 640×480 and supports resizing and Retina displays.
+Hercules fills the 4:3 viewport with the central 640×200 game image.
+Each monochrome dot appears 2.4 times as tall as it is wide. Drag a
+corner to enlarge the window. Black bars preserve the aspect ratio.
 
 SF2 runs the original 16-bit program and R2 graphics driver using Unicorn
 with SDL2 video, input and PC speaker output. New games default to VGA.
@@ -174,6 +183,7 @@ for [starport and bridge save round trips](docs/save-compatibility.md#versioned-
 on disposable media in both games.
 Run `make test-sf2-comm` for the [Gorzek regression cases](docs/sf2-gorzek.md)
 and `make test-dos-comm` for comparisons with DOSBox.
+Run `make test-video-modes` for DOS display comparisons and alternate driver save checks.
 Run `make test-graphics test-audio` for SDL component tests and
 `make test-sf2` for a headless SF2 starport and Save & Quit test with the
 game files present. Set `SF_TRACE=1` to [trace disk writes](docs/write-inventory.md).
@@ -183,6 +193,22 @@ disassemblers without SDL2 or Unicorn. Tools go in `dist/tools/sf1/` and
 `dist/tools/sf2/`. Intermediate files stay under `build/`. Running the
 disassemblers regenerates tracked analysis files under `starflt1-out/`
 and `starflt2-out/`. Neither game links the generated C as a standalone game.
+
+## Staging an SDL release
+
+On Apple Silicon, run `make stage-sdl` to build both programs from the
+committed source at HEAD. The command stages a versioned ZIP and SHA-256
+checksum in `dist/releases/`. It includes the [release guide](docs/sdl-release.md),
+save exporter and reference manifests. It creates no tags or remote releases.
+See the [documentation index](docs/README.md) for development and testing.
+
+## Source comparisons and reverse engineering
+
+- [Starflight 1 source comparison](docs/starflight1-versions.md) covers file hashes, save regions and differences between the working set, TDC, eXoDOS and GOG copies.
+- [Starflight 2 source comparison](docs/starflight2-versions.md) identifies the disassembler’s reference build and compares three TDC installers with installed copies.
+- Both executables retain the Forth interpreter and working compiler words. See the [FORTHOUGHT runtime tests and original build notes](docs/forthought.md).
+- Run `make test-world` for [world and orbit checks](docs/workbook-audit.md) without the optional Excel files.
+- Run `make recover-sources` on macOS to search both [historical source archives and their SF1 mappings](docs/source-recovery.md).
 
 ## Design proposals under review
 
@@ -196,6 +222,12 @@ and `starflt2-out/`. Neither game links the generated C as a standalone game.
 - [Static analysis plan for disk writes](docs/disk-write-analysis.md)
 - [Disk write inventory and region maps](docs/write-inventory.md)
 - [DOS save compatibility and byte comparisons](docs/save-compatibility.md)
+
+---
+
+## Original Upstream README
+
+# Starflight-Reverse #
 
 ## What is Starflight? ##
 
@@ -253,9 +285,7 @@ When you dissect the executable STARFLT.COM it reveals some fantastic internals
  * The x86-assembly code consumes less than 5% of the size of the exectuable
  * More than 90% of the executable are actually 16-Bit pointers.
  * 2000 of around 6000 word names, which you would call debugging symbols nowadays, are still in the code, but encrypted. This enables us to reverse engineer a high portion of the original source code.
- * Run `make test-world` for the [world and orbit checks](docs/workbook-audit.md) without requiring the optional Excel files.
- * Run `make recover-sources` on macOS to search both [historical source archives and their SF1 mappings](docs/source-recovery.md).
- * Both executables retain the Forth interpreter and working compiler words. See the [FORTHOUGHT runtime tests and original build notes](docs/forthought.md).
+ * The Forth interpreter (not compiler) is still part of the executable and can be enabled
  * The executable is slow. Besides of some assembler optimized routines, the code wastes at least 50% of the CPU cycles just by jumping around in the code.
  * The executable makes heavily use of code overlays, which makes the decoding much more complicated
 
@@ -423,10 +453,6 @@ Transformation:
 | 0x1690          | EXIT        | `}`                                                                     |
 
 ## Files ##
-
-See the [Starflight 1 source comparison](docs/starflight1-versions.md) for file hashes, save regions and comparisons of the working set, TDC, eXoDOS and GOG copies.
-
-The [Starflight 2 source comparison](docs/starflight2-versions.md) identifies the build used by the disassembler and compares three TDC installers with the installed copies.
 
 The game comes in 3 Files
 * STARA.COM and STARB.COM: Both contain the game data and the game executable stored in a its own directory structure.

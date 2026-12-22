@@ -294,3 +294,7 @@ test-sessions: sdl $(RECORDERS)
 .PHONY: test-video-modes
 test-video-modes: sdl test-graphics build/test-record2
 	python3 -B tests/video_modes.py
+
+.PHONY: stage-sdl
+stage-sdl:
+	python3 -B tools/stage_sdl.py

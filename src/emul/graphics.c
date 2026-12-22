@@ -395,9 +395,16 @@ int GraphicsInit(void)
 #else
     const char *title = "Starflight 1";
 #endif
+    Uint32 flags = SDL_WINDOW_SHOWN;
+#ifdef STARFLT1
+    flags |= SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+#endif
     window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-                              WIDTH, HEIGHT, SDL_WINDOW_SHOWN);
+                              WIDTH, HEIGHT, flags);
     if (!window) goto failed;
+#ifdef STARFLT1
+    SDL_SetWindowMinimumSize(window,WIDTH,HEIGHT);
+#endif
     renderer = SDL_CreateRenderer(window, -1, 0);
     if (!renderer) goto failed;
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC,
@@ -453,9 +460,26 @@ int GraphicsPresentFrame(void)
 {
     if (!dirty && !monitor) return 0;
     GuestFrame frame = GraphicsFrame();
-    SDL_Rect source = {0, 0, frame.width, frame.height};
-    if (SDL_UpdateTexture(texture,&source,frame.pixels,frame.bytesPerRow) ||
-        SDL_RenderClear(renderer) || SDL_RenderCopy(renderer,texture,&source,NULL))
+    SDL_Rect upload = {0, 0, frame.width, frame.height};
+    SDL_Rect source = upload;
+    SDL_Rect *destination = NULL;
+    // Acquire the resized drawable before asking SDL for its pixel size.
+    if (SDL_RenderClear(renderer)) return 0;
+#ifdef STARFLT1
+    // The guest centers its 640x200 image inside Hercules RAM. Fit
+    // the active image to 4:3, giving each dot a 5:12 aspect ratio.
+    if (monitor == 4) source = (SDL_Rect){40,74,640,200};
+    // SDL window coordinates are points on macOS. Fit the original
+    // 4:3 monitor in actual drawable pixels, including on Retina.
+    int width, height;
+    if (SDL_GetRendererOutputSize(renderer,&width,&height)) return 0;
+    int unit = width/4 < height/3 ? width/4 : height/3;
+    if (!unit) return 0;
+    SDL_Rect fitted = {(width-4*unit)/2,(height-3*unit)/2,4*unit,3*unit};
+    destination = &fitted;
+#endif
+    if (SDL_UpdateTexture(texture,&upload,frame.pixels,frame.bytesPerRow) ||
+        SDL_RenderCopy(renderer,texture,&source,destination))
         return 0;
     SDL_RenderPresent(renderer);
     dirty = 0;
@@ -858,7 +882,8 @@ int GraphicsPollInput(unsigned milliseconds)
             GraphicsInput(milliseconds,0);
             continue;
         }
-        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_EXPOSED) {
+        if (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_EXPOSED ||
+                                         e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)) {
             dirty = 1;
             continue;
         }
