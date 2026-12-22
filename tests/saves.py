@@ -252,7 +252,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Assertions required")
     inputs = [ROOT / name for g in (1,2) for line in
-              (ROOT / f"docs/starflight{g}.sha256").read_text().splitlines()[:3]
+              (ROOT / f"docs/media/starflight{g}.sha256").read_text().splitlines()[:3]
               for _,name in [line.split(maxsplit=1)]]
     def hashes():
         return [sha256(p.read_bytes()).hexdigest() for p in inputs if p.exists()]

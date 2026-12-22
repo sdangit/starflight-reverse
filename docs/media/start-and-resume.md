@@ -36,11 +36,11 @@ SF1 eXoDOS state and GOG START match the entire loose trio. All three SF2
 installer builds have the same full INSTANCE hash as the loose reference.
 The unpacked TDC [a1] SF2 trio matches exactly.
 
-The [reader](../tests/start_state.py) resolves each directory separately,
+The [reader](../../tests/start_state.py) resolves each directory separately,
 starts at INSTANCE +6 and checks reciprocal sibling links. It follows the
 player branch by class, skipping unrelated inactive records for the player
 tests. A blank crew slot has species zero, 21 spaces and two zero status
-bytes. The final slot index varies. [BANK](../starflt1-out/overlays/BANK-OV.c#L166)
+bytes. The final slot index varies. [BANK](../../starflt1-out/overlays/BANK-OV.c#L166)
 uses two double cells, with the high word first. Reading only the low word
 would report 15,024 instead of 80,560 for TDC [a1]. The port position
 and stack staging buffer are located by matching instruction patterns
@@ -55,14 +55,14 @@ corruption would misinterpret the reference.
 
 The references contain no linked BOX 44 or 46 outside the inactive branch.
 This supports the creation branch on first surface sampling in the
-[BOX analysis](disk-write-findings.md). It does not rule out creation by
+[BOX analysis](../saves/disk-write-findings.md). It does not rule out creation by
 an earlier event. EVALUATIONS is intact even in the populated SF1 TDC
 copy. This is a weak indicator on its own.
 
 ## New game does a partial initialization
 
-[SF1 START.GAME](../starflt1-out/overlays/GAME-OV.c#L3024) and
-[SF2 START](../starflt2-out/overlays/MODGAME.c#L3524) test a timestamp.
+[SF1 START.GAME](../../starflt1-out/overlays/GAME-OV.c#L3024) and
+[SF2 START](../../starflt2-out/overlays/MODGAME.c#L3524) test a timestamp.
 The zero path goes to NEW.GA or NEW.G, writes fresh timestamps, enables
 Escape, clears 80 bytes of keyboard input and enters PORTM. It skips the
 continuation loader. This path contains no general reconstruction of the
@@ -80,10 +80,10 @@ decimal, local to B, with exclusive ends.
 | Drawing Y | [229183,229185) | [234226,234228) | Fetches the overlay value for positioning |
 | Door | [229821,229823) | [234432,234434) | Fetches the overlay value for door dispatch |
 
-Follow [SF1 WALKIES](../starflt1-out/overlays/PORTMENU-OV.c#L1806) to
-[WF1E9](../starflt1-out/overlays/PORTMENU-OV.c#L1341) and
-[SF2 WALKIES](../starflt2-out/overlays/PORTMENU-OV.c#L1373) to
-[WF308](../starflt2-out/overlays/PORTMENU-OV.c#L1029). These conclusions
+Follow [SF1 WALKIES](../../starflt1-out/overlays/PORTMENU-OV.c#L1806) to
+[WF1E9](../../starflt1-out/overlays/PORTMENU-OV.c#L1341) and
+[SF2 WALKIES](../../starflt2-out/overlays/PORTMENU-OV.c#L1373) to
+[WF308](../../starflt2-out/overlays/PORTMENU-OV.c#L1029). These conclusions
 apply to normal entry. Resuming inside the loop can bypass initialization.
 In the existing DOS samples SF1's door changed from 6 to 0 and SF2's X
 changed from 6 to 12. Both still had identical reference INSTANCE regions.
@@ -91,17 +91,17 @@ A short session can leave evidence elsewhere.
 
 ## Disk copy, integrity check and effective value
 
-The [address report](state-lifetime.csv) maps selected guest words to
+The [address report](../saves/state-lifetime.csv) maps selected guest words to
 file offsets. Empty offsets mean outside the saved DS slice. The
-[transfer map](save-compatibility.md#byte-map-and-independently-computed-checksums)
+[transfer map](../saves/save-compatibility.md#byte-map-and-independently-computed-checksums)
 gives full ranges and the limits of the measured memory configuration.
 
 - The loader and saver use the same DS, outer-space and array transfer
   routines in opposite directions. Only the logical length of a partial
   block enters the sum. A physical block write can include untouched
   neighbors. B, both stacks and padding are outside this sum.
-- [SF1 DATALOAD](../starflt1-out/overlays/GAME-OV.c#L2486) and
-  [SF2 WEE82](../starflt2-out/overlays/MODGAME.c#L2779) first preserve
+- [SF1 DATALOAD](../../starflt1-out/overlays/GAME-OV.c#L2486) and
+  [SF2 WEE82](../../starflt2-out/overlays/MODGAME.c#L2779) first preserve
   11 and 15 HOST words respectively. After DS loads they put the current
   machine's words back. Nine SF1 and thirteen SF2 words fall inside the
   copied DS range. SYSK and #CACHE are below it. Covered disk values
@@ -114,7 +114,7 @@ gives full ranges and the limits of the measured memory configuration.
 - Both games preserve 18 words on the parameter stack before opening
   options. Fourteen overlap saved DS. The menu exit restores them in
   reverse order, including index zero. The original [negative +LOOP
-  branch](../starflt1-out/starflt.c#L6144) includes zero. Four words
+  branch](../../starflt1-out/starflt.c#L6144) includes zero. Four words
   outside DS include the two halves of TIME. A field absent from DS can
   therefore survive a save.
 
@@ -130,16 +130,16 @@ them. Replacing the original DS values on disk would also change the sum.
 ## Can a combat save resume outside combat?
 
 The code supports a continuation inside the task. **No forced exit from
-combat was found in the checked load and menu paths.** An [SF1 round trip](sdl-field-tests.md)
+combat was found in the checked load and menu paths.** An [SF1 round trip](../sdl/sdl-field-tests.md)
 resumed active combat with two vessels and accepted movement. Exact
 mid-combat behavior and SF2 combat resumption remain unverified.
 
-1. [SF1 WAR](../starflt1-out/overlays/COMBAT-OV.c#L4124) and
-   [SF2 WAR](../starflt2-out/overlays/COMBAT-OV.c#L4750) check context 4.
+1. [SF1 WAR](../../starflt1-out/overlays/COMBAT-OV.c#L4124) and
+   [SF2 WAR](../../starflt2-out/overlays/COMBAT-OV.c#L4750) check context 4.
    The original literals select three different callbacks. The generated
    C repeats the initializer three times, which would give a false answer.
-2. [SF1 DOTASKS](../starflt1-out/starflt.c#L25518) and
-   [SF2 DOTASKS](../starflt2-out/starflt.c#L26146) execute initialization,
+2. [SF1 DOTASKS](../../starflt1-out/starflt.c#L25518) and
+   [SF2 DOTASKS](../../starflt2-out/starflt.c#L26146) execute initialization,
    install key and cleanup handlers and poll the common keyboard code.
    With Escape enabled, the initial ESC-PFA points through MODULE to the
    game menu. SF2's additional single-drive check is gated on context 5.
@@ -165,14 +165,14 @@ mid-combat behavior and SF2 combat resumption remain unverified.
 | SF1 | f414 | f3bc | f352 | 71678 |
 | SF2 | f4a8 | f43a | f3b6 | 86401 |
 
-The [first resumed key and simulation trace](resume-paths.md) shows
+The [first resumed key and simulation trace](../saves/resume-paths.md) shows
 why a forced simulation update can precede cleanup on the same iteration.
 A combat fixture should record which operation first ends the encounter.
 
 ## Record selection and writeback
 
-[SF1 SET-CURRENT](../starflt1-out/starflt.c#L17927) and
-[SF2 SET-CUR](../starflt2-out/starflt.c#L18352) update FILE# and RECORD#
+[SF1 SET-CURRENT](../../starflt1-out/starflt.c#L17927) and
+[SF2 SET-CUR](../../starflt2-out/starflt.c#L18352) update FILE# and RECORD#
 from the selected instance's class and species on the non-null path.
 IOPEN selects the first child through >C+S. ICLOSE transfers dirty instance
 data to cache before changing context and reselecting. The record cache
@@ -185,8 +185,8 @@ Native ?UPDATE checks the **starting address**. The instance windows are
 them. Dirty cache eviction copies LENINST minus three bytes from the
 cached entry past its private prefix into a block buffer, then clears
 the cache flag. This excludes the cache prefix from that transfer.
-[SF1 writeback](../starflt1-out/starflt.c#L17726) and
-[SF2 writeback](../starflt2-out/starflt.c#L18154) still depend on later
+[SF1 writeback](../../starflt1-out/starflt.c#L17726) and
+[SF2 writeback](../../starflt2-out/starflt.c#L18154) still depend on later
 block flushing. No blanket exclusion for cross-boundary stores follows.
 
 ## Reproduce
@@ -199,14 +199,14 @@ The path checks use the two loose trios and temporary disassembly outputs.
 make disasOV1 disasOV2
 python3 -B tests/start_state.py > build/start.csv
 python3 -B tests/state_lifetime.py > build/lifetime.csv
-diff -u docs/start-state.csv build/start.csv
-diff -u docs/state-lifetime.csv build/lifetime.csv
+diff -u docs/media/start-state.csv build/start.csv
+diff -u docs/saves/state-lifetime.csv build/lifetime.csv
 ```
 
 For the existing local starport frames only, add
 `--sf1-frame build/save-audit/move/STARA.COM` and
 `--sf2-frame build/save-audit/quit/LASTSAVE.SVA` to the second Python
 command. This reports differences on stderr. Stack layout checks are
-specific to these fixtures. The [path checker](../tests/state_lifetime.py)
+specific to these fixtures. The [path checker](../../tests/state_lifetime.py)
 verifies selected binary operands and calls. It does not prove all indirect
 targets, branch reachability, aliasing or absence of other accesses.

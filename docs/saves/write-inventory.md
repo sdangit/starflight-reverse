@@ -10,7 +10,7 @@ cover the reference builds in the loose input directories. Each partitions
 256,000 bytes of A and 362,496 bytes of B without gaps in coverage or double
 counting. Offsets are decimal, local to the indicated file, with exclusive
 ends. Directory IDs are hexadecimal. The maps do not apply to older
-[SF1 releases](starflight1-versions.md) or alternate [SF2 builds](starflight2-versions.md).
+[SF1 releases](../media/starflight1-versions.md) or alternate [SF2 builds](../media/starflight2-versions.md).
 
 Follow the [static analysis plan](disk-write-analysis.md) before expanding
 runtime coverage. The [first static pass](disk-write-findings.md) reports shared disk
@@ -38,8 +38,8 @@ allocation and zero-length entries do not occupy a row.
 
 ## Paths to disk
 
-1. The [SF1 block writer](../starflt1-out/starflt.c#L12118) and
-   [SF2 equivalent](../starflt2-out/starflt.c#L12305) issue DOS random
+1. The [SF1 block writer](../../starflt1-out/starflt.c#L12118) and
+   [SF2 equivalent](../../starflt2-out/starflt.c#L12305) issue DOS random
    transfers. Both games also test writability by reading and rewriting
    one byte. The block cache can flush data on eviction or a later flush.
    A write can include unchanged portions of adjacent allocations.
@@ -47,22 +47,22 @@ allocation and zero-length entries do not occupy a row.
    the summed ranges and the status fields. Loading is a write operation.
    SF2 additionally copies complete images sequentially to LASTSAVE.
    The external batch file can copy them to slots or working files.
-3. [SF1 MODULE](../starflt1-out/starflt.c#L19696) and
-   [SF2 MODULE](../starflt2-out/starflt.c#L20100) save the active overlay
-   before dispatch. [SAVE-OVERLAY](../starflt1-out/starflt.c#L19551) and
-   [SAVE-OV](../starflt2-out/starflt.c#L19944) use the overlay header's
+3. [SF1 MODULE](../../starflt1-out/starflt.c#L19696) and
+   [SF2 MODULE](../../starflt2-out/starflt.c#L20100) save the active overlay
+   before dispatch. [SAVE-OVERLAY](../../starflt1-out/starflt.c#L19551) and
+   [SAVE-OV](../../starflt2-out/starflt.c#L19944) use the overlay header's
    start and length. All overlay rows are candidates, including those
    without a local save call. Identical block rewrites prove neither a
    logical change nor invocation of code in an adjacent overlay.
-4. [SF1 ?UPDATE](../starflt1-out/starflt.c#L16116) and
-   [SF2 ?UPDATE](../starflt2-out/starflt.c#L16508) can mark a block or
+4. [SF1 ?UPDATE](../../starflt1-out/starflt.c#L16116) and
+   [SF2 ?UPDATE](../../starflt2-out/starflt.c#L16508) can mark a block or
    instance dirty through ordinary stores. Inspect [instance cache
-   writeback](../starflt1-out/starflt.c#L17706) and [SF2 cache traversal](../starflt2-out/starflt.c#L18626).
+   writeback](../../starflt1-out/starflt.c#L17706) and [SF2 cache traversal](../../starflt2-out/starflt.c#L18626).
    A search for explicit UPDATE calls misses these paths.
-5. [AFIELD](../starflt1-out/starflt.c#L17119) returns an address within
+5. [AFIELD](../../starflt1-out/starflt.c#L17119) returns an address within
    a file record. IFIELD addresses instance memory. The distinction matters
    when a field name resembles a world record. Indexing also accounts for
-   [records that cannot straddle 1 KiB blocks](../starflt2-out/starflt.c#L17204).
+   [records that cannot straddle 1 KiB blocks](../../starflt2-out/starflt.c#L17204).
    The dictionary also contains generic copying, editing and export words.
    Their existence alone does not establish gameplay reachability.
 
@@ -73,22 +73,22 @@ these particular mutations. Offsets below are on B.
 
 | Game | Target | Evidence to check at runtime |
 | --- | --- | --- |
-| SF1 | ELEMENT [158010,158012) | [Return from flight](../starflt1-out/overlays/PORTMENU-OV.c#L629) selects record 6 and stores a stardate-dependent value at +16 |
-| SF1 | ARTIFACT [159979,159981) | [Surface artifact creation](../starflt1-out/overlays/MOVE-OV.c#L1567) selects species 51 and stores 3000 at +25, as well as updating instance quantity |
-| SF1 | VESSEL record +14 | [Combat](../starflt1-out/overlays/COMBAT-OV.c#L3373) conditionally adds five |
-| SF2 | BUTTONS [196097,196098) | [COMMSPEC-OV](../starflt2-out/overlays/COMMSPEC-OV.c#L1275) sets record 1 byte +72 to 6 and explicitly flushes |
+| SF1 | ELEMENT [158010,158012) | [Return from flight](../../starflt1-out/overlays/PORTMENU-OV.c#L629) selects record 6 and stores a stardate-dependent value at +16 |
+| SF1 | ARTIFACT [159979,159981) | [Surface artifact creation](../../starflt1-out/overlays/MOVE-OV.c#L1567) selects species 51 and stores 3000 at +25, as well as updating instance quantity |
+| SF1 | VESSEL record +14 | [Combat](../../starflt1-out/overlays/COMBAT-OV.c#L3373) conditionally adds five |
+| SF2 | BUTTONS [196097,196098) | [COMMSPEC-OV](../../starflt2-out/overlays/COMMSPEC-OV.c#L1275) sets record 1 byte +72 to 6 and explicitly flushes |
 | SF2 | ARTIFACT record 54 [187296,187320) with the reference phrase | The same routine copies a variable-length weapon description and marks the block dirty |
 
 The seven field store candidates are BOX, VESSEL, ELEMENT, ARTIFACT,
 PLANET, REGIONS and CREATURE for SF1. For SF2 they are STIS, BOX,
 TRADERS, VESSEL, ELEMENT, PLANET and REGIONS. A store can be temporary.
-For example, [TDEPOT-OV](../starflt1-out/overlays/TDEPOT-OV.c#L1537)
+For example, [TDEPOT-OV](../../starflt1-out/overlays/TDEPOT-OV.c#L1537)
 scales a value and divides it back down. Trace both the store and the
 eventual transfer to determine whether the change reaches disk.
 
 ## Measured writes
 
-The [SDL trace](../src/emul/disk_trace.h) records successful RAM disk
+The [SDL trace](../../src/emul/disk_trace.h) records successful RAM disk
 transfers and every contiguous range whose bytes changed at that moment.
 Counts below are unique file positions across a run. A position changed
 and later restored still counts. DOSBox snapshots show only net differences.

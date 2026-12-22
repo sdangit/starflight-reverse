@@ -1,32 +1,47 @@
 # Starflight documentation
 
-Start with the [macOS build and play guide](../README.md#building-and-running-on-macos).
-The fork maintains two SDL reference programs. Native Apple development is a separate milestone.
+Start with [From disassembly to two playable Starflight references](fork-history.md).
+It traces the fork from upstream's SF1 interpreter through the handler
+audit, writable Forth constants, disk and timing discoveries, and both
+manual endgame runs. For setup, see the [macOS build guide](../README.md#building-and-running-on-macos).
 
-## Playing and testing
+## SDL builds and playtesting
 
-| Task | Guide |
-| --- | --- |
-| Run a staged build | [SDL release guide](sdl-release.md) |
-| Identify compatible files | [SF1 editions](starflight1-versions.md) · [SF2 editions](starflight2-versions.md) · [starting images](start-and-resume.md) |
-| Keep or recover progress | [Versioned slots](save-state.md#sdl-version-1) · [export to DOS](../README.md#export-a-save-to-dos) · [compatibility evidence](save-compatibility.md) |
-| Reproduce a problem | [Recording and replay](replay.md) · [field tests and video checks](sdl-field-tests.md) |
-| Check story outcomes | [SF1 endgame](sf1-endgame.md) · [SF2 Gorzek](sf2-gorzek.md) |
+- [Release setup and controls](sdl/sdl-release.md)
+- [Recording, playback and regression routes](sdl/replay.md)
+- [DOSBox comparisons, manual playthroughs and display checks](sdl/sdl-field-tests.md)
+- [SF1 victory route](sdl/sf1-endgame.md) and [SF2 Gorzek communication](sdl/sf2-gorzek.md)
 
-## Port development
+## Game files and editions
 
-- [Implementation milestones and test coverage](implementation-plan.md)
-- [Native macOS, iPadOS and iOS options](apple-port.md)
-- [Original assets and remaster overrides](remaster.md)
-- [Timing, input, audio and DOSBox calibration](timing.md)
+- [SF1 comparisons](media/starflight1-versions.md) and [hashes](media/starflight1.sha256)
+- [SF2 comparisons](media/starflight2-versions.md) and [hashes](media/starflight2.sha256)
+- [Starting records, initialization and what survives a reload](media/start-and-resume.md)
 
-## Reverse engineering
+## Saves and disk writes
 
-- [FORTHOUGHT runtime](forthought.md) and [SF1 opcode coverage](sf1-opcodes.md)
-- [Disk write strategy](disk-write-analysis.md), [static findings](disk-write-findings.md) and [write inventory](write-inventory.md)
-- [Save and resume control flow](resume-paths.md)
-- [Recovered source map](source-recovery.md), [external research](starflight-external-research.md) and [workbook audit](workbook-audit.md)
+- [Versioned slots and recovery](saves/save-state.md) · [Export to DOS](../README.md#export-a-save-to-dos)
+- [Byte compatibility and round trips](saves/save-compatibility.md) · [Resume control flow](saves/resume-paths.md)
+- [Static analysis approach](saves/disk-write-analysis.md) · [Findings](saves/disk-write-findings.md) · [Write inventory](saves/write-inventory.md)
 
-The CSV tables and SHA-256 manifests live beside their analyses. Tests and
-the DOS exporter use these paths directly. Keep private media, workbooks,
-recordings and save databases outside the tracked documentation.
+## Runtime behavior
+
+- [FORTHOUGHT, compiler tests and interpreter corrections](runtime/forthought.md)
+- [SF1 dispatch coverage, missing handlers and overlay writes](runtime/sf1-opcodes.md)
+- [Timing, input, audio and DOSBox calibration](runtime/timing.md)
+
+## Historical research
+
+- [Recovered developer sources, scans and symbol mapping](research/source-recovery.md)
+- [Independent reverse engineering and emulator investigations](research/starflight-external-research.md)
+- [Workbook comparisons against the original game files](research/workbook-audit.md)
+
+## Native ports and remaster plans
+
+- [Implementation milestones and acceptance tests](ports/implementation-plan.md)
+- [macOS, iPadOS and iOS architecture options](ports/apple-port.md)
+- [Original assets, replacement packs and extensions](ports/remaster.md)
+
+CSV tables and SHA-256 manifests live beside their analyses. Tests and the
+DOS exporter use these paths. Keep private game files, workbooks, recordings
+and save databases outside tracked documentation.

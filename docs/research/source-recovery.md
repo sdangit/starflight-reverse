@@ -1,9 +1,9 @@
 # Starflight 1 recovered source audit
 
-[Tim Lee's archive](../webarchive/www.sonic.net.zip) contains development
+[Tim Lee's archive](../../webarchive/www.sonic.net.zip) contains development
 disks and printed listings. His November 2, 2002 `src/readme.txt` warns
 that recovery was incomplete and disk contents can predate release.
-[SFFiles](../webarchive/SFFiles.zip) complements it with kernel text,
+[SFFiles](../../webarchive/SFFiles.zip) complements it with kernel text,
 design notes and record layouts. Use the sources to interpret names,
 stack effects and intent. Use the hash-checked DOS image to decide
 what a specific release actually executes.
@@ -25,12 +25,12 @@ The viewer runs offline. It links to the text or original PDF page.
 Keep the local directory together. All extracts, OCR, and the viewer
 are ignored under `build/recovery/`.
 
-The [extractor](../tools/recovery/extract.py) preserves original bytes
+The [extractor](../../tools/recovery/extract.py) preserves original bytes
 under `raw/` and writes UTF-8 under `text/`. Text paths append `.txt`.
 Forth blocks have 16 rows of 64 bytes decoded as CP437. Line numbers
 start at 1, blocks and rows at 0. For line n, divide n−1 by 16 to get
 the block and use the remainder for the row. PDF page numbers start
-at 1. The [scanner](../tools/recovery/scan.swift) uses PDFKit and
+at 1. The [scanner](../../tools/recovery/scan.swift) uses PDFKit and
 Vision locally, caching positions and confidence by PDF and scanner
 hash. Recognition can vary across macOS versions. For a visual check,
 open the linked PDF. OCR can lose comment markers, confuse zeros with
@@ -54,7 +54,7 @@ The inventory preserves duplicates and their provenance.
 | candidates.csv | Subset whose reverse-engineered labels look like Wxxxx, including reviewed rows |
 | differences.csv | Potential kind, field layout or value discrepancies for manual review |
 
-The [indexer](../tools/recovery/index.py) reads 2,227 linked dictionary
+The [indexer](../../tools/recovery/index.py) reads 2,227 linked dictionary
 headers directly from the reference images. It also uses the pre-C
 disassembly index, which includes assigned names. This run identified
 6,712 possible declarations, including duplicates and OCR noise. Of
@@ -64,7 +64,7 @@ labels. The first pass flagged 178 rows. After correcting the DPART alias and
 field comparison scope, 177 remain in the current run.
 
 * **reviewed** means a manually identified correspondence covered by
-  [repeatable checks](../tools/recovery/verify.py). The
+  [repeatable checks](../../tools/recovery/verify.py). The
   [checked map](sf1-source-map.csv) records the evidence per word.
 * **header** matches a surviving name. **index-name** can match a
   reverse-engineered label or a label with a numeric suffix removed.
@@ -105,7 +105,7 @@ species 9, then f3c5–f3c9 clears a single byte at offset 27. This matches
 DPART source line 16 still describes a local phrase field. It has no
 direct local equivalent under that name in this release.
 
-The [corrected listing](../starflt1-out/overlays/DPART-OV.c) separates
+The [corrected listing](../../starflt1-out/overlays/DPART-OV.c) separates
 the symbols. The regression executes the clear through both engines,
 checks the adjacent byte, instance dirty flag and untouched phrase data,
 and scans for conflicting resident/overlay field names. SDL already
@@ -114,7 +114,7 @@ uses the original addresses, so the label correction affects analysis.
 ### Runtime writes to constants
 
 [47 direct stores to 29 cells](sf1-constant-stores.csv) follow a LIT of
-a parameter address with opcode 2214. The [scanner](../tools/recovery/triage.py)
+a parameter address with opcode 2214. The [scanner](../../tools/recovery/triage.py)
 covers adjacent direct store words. Computed addresses, helper calls,
 machine code and bulk copies can add other writers. Static sites do
 not establish reachability. The inventory includes shield, weapon and
@@ -163,7 +163,7 @@ See `sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP`.
   SP0, R0, SDROP and RDROP, all 143 bytes match the release. The images
   include a two-byte pointer plus 1,000 parameter or 220 return bytes.
   RDROP is four **bytes**, SDROP zero. This supports the
-  [interpreter's stack handling](../src/emul/sf1_stack.h).
+  [interpreter's stack handling](../../src/emul/sf1_stack.h).
 * Lines 829–914 identify the disk helpers and DATASAVE at ed48. The
   release adds LOAD-CO after DISK>ARR and (SETUP) before SAVE-BUFFERS
   in DATASAVE. The check pins the release call sequences. It does not
@@ -173,7 +173,7 @@ See `sage/src/Disk-DEHEAD.BLK/GAME-OV.CMP`.
   the load. The release changes the setup calls inside !HOST. The
   saved kernel alone therefore cannot describe the resumed machine.
   Preserve the private image and test what the loader actually uses
-  before omitting bytes from a portable save. See [resume paths](resume-paths.md).
+  before omitting bytes from a portable save. See [resume paths](../saves/resume-paths.md).
 
 ## Timing and movement
 
@@ -189,10 +189,10 @@ literals inside compiled definitions.
 | MAXSPEED initial cell | HYPER-OV_CMP p. 2, 6 | line 45, 3 | HYPER-OV d9d8, 12 |
 
 The communication formula also changes. Keep the [release timing
-tests](timing.md) for deadline boundaries and clock carry. A global CPU
+tests](../runtime/timing.md) for deadline boundaries and clock carry. A global CPU
 speed adjustment cannot reconcile two different programmed delays.
 
-The disk source at lines 823–837 and the [release !MAXSPEED](../starflt1-out/overlays/HYPER-OV.c#L3101)
+The disk source at lines 823–837 and the [release !MAXSPEED](../../starflt1-out/overlays/HYPER-OV.c#L3101)
 both assign to MAXSPEED. In the release, CSPEED selects 1 for context
 3, a vessel-dependent result for 4 and TWELVE otherwise. The word has
 constant opcode 2214. A native port that folds it to 12 would lose the

@@ -130,7 +130,7 @@ def main():
     writer = csv.DictWriter(inventory, COLUMNS.split(), lineterminator="\n")
     writer.writeheader()
     writer.writerows(stores(idx))
-    check(inventory.getvalue() == (ROOT/"docs/sf1-constant-stores.csv").read_text(),
+    check(inventory.getvalue() == (ROOT/"docs/research/sf1-constant-stores.csv").read_text(),
           "Changed SF1 constant stores. Inspect build/recovery/constant-stores.csv after make recover-sources")
     rows = reviewed(idx)
     for unit, p, value in [("COMM-OV",0xdd6f,20000), ("COMM-OV",0xdd51,55),
@@ -147,7 +147,7 @@ def main():
     if sys.argv[1:] == ["--csv"]:
         print(buf.getvalue(), end="")
     else:
-        check(buf.getvalue() == (ROOT/"docs/sf1-source-map.csv").read_text(), "Source map drift")
+        check(buf.getvalue() == (ROOT/"docs/research/sf1-source-map.csv").read_text(), "Source map drift")
         print(f"{len(rows)} SF1 mappings, 4 release literals, MAXSPEED write and both AT divide handlers checked")
 
 

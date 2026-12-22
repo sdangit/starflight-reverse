@@ -18,7 +18,7 @@ instructions through Unicorn and needs separate host service coverage.
   calls `!IB` with code address `9aba`. The Maneuver crash at SI `492b`
   maps to site `4929` in `BIT`, which calls `2^N` at `4910`.
 
-[The scanner](../tests/opcodes.py) checks dictionary code fields against
+[The scanner](../../tests/opcodes.py) checks dictionary code fields against
 the input bytes, resolves calls in overlay context and uses a unique
 preceding loader to infer cross-overlay targets in base wrappers.
 It also records references, initial vector values and adjacent literal
@@ -32,7 +32,7 @@ error path. A `review` case is empty or has a known limitation.
 ## Upstream review
 
 The SDL program executes threaded cells from the supplied binaries through
-[Step and Call](../src/emul/call.c). The generated C listings help locate
+[Step and Call](../../src/emul/call.c). The generated C listings help locate
 the original instructions. They do not supply SDL dispatch cases.
 
 In upstream `07a3392`, the switch lacks `4af3`, `90ad`, `9aba` and `4910`.
@@ -65,7 +65,7 @@ covers arithmetic outside the guard count, including CDEPTH and NEWSTD.
 ### 2. Eight unresolved sites
 
 * Resident `MSET-CO` contains seven sites. Upstream
-  [graph.c](../src/disasOV/graph.c) explicitly skips the word. Targets
+  [graph.c](../../src/disasOV/graph.c) explicitly skips the word. Targets
   `d5fa` and `d603` are between the end of the executable and the first
   overlay. Address `e9da` collides across overlays. No one overlay
   resolves the set. Neither `84f8` nor `84fa` occurs as a little-endian
@@ -126,13 +126,13 @@ STARB bytes changed inside the 52 indexed overlays.
 All 96 are in inferred variable bodies (code `1d29`, length estimated
 from the next dictionary entry). None intersect an overlay header,
 indexed code field, reference cell or decoded x86 instruction. The
-[test](../tests/overlay_writes.py) inverts all 96 bytes together in a
+[test](../../tests/overlay_writes.py) inverts all 96 bytes together in a
 temporary copy. Redisassembly yields the same index, including instruction
 locations and lengths. This tests scanner sensitivity. It cannot show
 that variable values are safe to discard, that generated initializers
 are identical or that unvisited paths never modify code.
 
-The [source comparison](starflight1-versions.md) identifies five matching
+The [source comparison](../media/starflight1-versions.md) identifies five matching
 copies including reset templates. TDC has a different layout. Upstream
 fixed-length reads could silently truncate a larger executable or leave
 a short read partially initialized. The disassembler and SF1 emulator
@@ -142,7 +142,7 @@ require the hash and layout checks. These tools assume trusted inputs.
 
 ## Behavioral checks
 
-The [source audit](source-recovery.md#discrepancy-triage) added tests for
+The [source audit](../research/source-recovery.md#discrepancy-triage) added tests for
 mutable constants, all 16 palette lookups, field access, encounter cleanup,
 and 15 double-cell square roots. Of 193 additional primitive comparisons,
 40 cover ?INVIS at 992d. The previous unsigned lower-bound tests disagreed
@@ -158,7 +158,7 @@ and immediately outside both disk buffers and the instance buffer.
   all 25 quarter-step interpolation pairs, transforms, clipping, memory
   moves and bit operations. A successful parameter dispatch verifies the
   return stack and entry into the body. It does not exercise every branch
-  of that body. A further 79 comparisons execute threaded sequences on
+  of that body. A further 124 comparisons execute threaded sequences on
   both engines. They cover landing gravity and fuel expressions between
   database reads, surface hour changes, creature hit points, combat
   equipment flags and the COMM deadline. With TIME fixed to the guest
@@ -167,12 +167,14 @@ and immediately outside both disk buffers and the instance buffer.
 * `make test-graphics` checks palette-index XOR, vertical pairs, terrain
   tiles, filled and outlined ellipses, triangle spans, run-length graphics,
   site crosshair storage and page transfers. The EGA backend works with
-  logical pixels. Hardware register timing, other display adapters and
-  full image equivalence to DOS remain unverified.
-* `make test-replay-sf1` includes [launch and system movement](replay.md).
+  logical pixels. [Alternate display tests](../sdl/sdl-field-tests.md#alternate-display-modes)
+  cover selected frames. Hardware register timing and complete image
+  equivalence to DOS remain unverified.
+* `make test-replay-sf1` includes [launch and system movement](../sdl/replay.md).
   It checks actual movement, reentry into orbit and another departure.
-  Landing, exploration, combat and conversations still need full SDL
-  sessions to cover database, input, rendering and scheduling together.
+  See the [field tests](../sdl/sdl-field-tests.md) and
+  [victory route](../sdl/sf1-endgame.md) for playthrough evidence beyond
+  the earlier scripted routes.
 
 ## Updating the baseline
 
@@ -182,6 +184,6 @@ handler status. For an intended change, verify behavior with guest
 comparisons and replays, then refresh the two reports and rerun the test.
 
 ```sh
-cp build/audit/sf1-opcodes.csv build/audit/sf1-gaps.csv docs/
+cp build/audit/sf1-opcodes.csv build/audit/sf1-gaps.csv docs/runtime/
 make test-opcodes
 ```

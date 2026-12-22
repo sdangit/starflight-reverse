@@ -1,7 +1,7 @@
 # Cross-checking the two Starflight data workbooks
 
 Use the spreadsheets as annotated examples. The [verified starting
-images](start-and-resume.md), live instance links and original DOS
+images](../media/start-and-resume.md), live instance links and original DOS
 instructions determine addresses and behavior. Neither workbook is a
 build dependency. The audit reads the stored BIFF values, including
 cached results, without running Excel, recalculating or editing the
@@ -27,8 +27,8 @@ Do not add it to the other two counts. See the [table breakdown](workbook-summar
 An addressed block can be a fragment, an unrelated record or one of
 six lines of a trade route. Blank address-only rows have no byte evidence.
 
-The independent [world check](../tests/world_layout.py) walks the existing
-[validated circular lists](../tests/start_state.py), including planets in
+The independent [world check](../../tests/world_layout.py) walks the existing
+[validated circular lists](../../tests/start_state.py), including planets in
 boxes. The five world tables cover every linked instance of their respective
 classes. SF1 has four non-star fragments among the 274 addressed star rows.
 Counting spreadsheet rows would overstate the number of systems.
@@ -40,11 +40,11 @@ Counting spreadsheet rows would overstate the number of systems.
   CONFIG-OV the class prices run backwards in each ten-byte row and
   scale by 100. The tables start at loaded offsets eb81 and ea76.
   DAMAGE-OV laser/missile tables are ed04/f22a and e9ae/efd5 respectively.
-  The [SF1](../starflt1-out/overlays/DAMAGE-OV.c#L792) and
-  [SF2](../starflt2-out/overlays/DAMAGE-OV.c#L912) routines apply further
+  The [SF1](../../starflt1-out/overlays/DAMAGE-OV.c#L792) and
+  [SF2](../../starflt2-out/overlays/DAMAGE-OV.c#L912) routines apply further
   calculations. A table entry alone does not predict the final hit.
 * SF2 Encounters AR contains 223 present and 63 past entries. The
-  [release code](../starflt2-out/overlays/HYPER-OV.c#L3363) checks both
+  [release code](../../starflt2-out/overlays/HYPER-OV.c#L3363) checks both
   instance bytes 28 and 29 against PAST. Byte 27 is a separate gate.
   All 604 initial encounter records across the games have byte 27 set
   to 1. This supports the [encounter field correction](source-recovery.md#correcting-a-disassembly-alias).
@@ -65,14 +65,14 @@ and SF2 row 19 both have mask 34 hex. The sheet marks 5, 7 and 8. The
 game marks **3, 5 and 6**. The planet count still agrees, so a count-only
 test misses this problem.
 
-The [SF1](../starflt1-out/overlays/HYPER-OV.c#L1845) and
-[SF2](../starflt2-out/overlays/HYPER-OV.c#L1780) map loops use I BIT
+The [SF1](../../starflt1-out/overlays/HYPER-OV.c#L1845) and
+[SF2](../../starflt2-out/overlays/HYPER-OV.c#L1780) map loops use I BIT
 for I from 1 through 8. The recovered HYPER-OV.CMP lines 438–441 agree.
-The [kernel test](../tests/forth_runtime.py) runs both original BIT words
+The [kernel test](../../tests/forth_runtime.py) runs both original BIT words
 and compares the SF1 interpreter too. The generated orbit lists pair
 occupied slots with planets in sibling order, following
-[the extractor](../src/extract/extractdata.c#L86) and the low-to-high
-scan in [PLSET-OV](../starflt2-out/overlays/PLSET-OV.c#L373).
+[the extractor](../../src/extract/extractdata.c#L86) and the low-to-high
+scan in [PLSET-OV](../../starflt2-out/overlays/PLSET-OV.c#L373).
 
 A planet's ordinal among occupied positions is distinct from the orbit
 slot. All 811 SF1 ordinal values match sibling order. SF2 column BG has
@@ -82,7 +82,7 @@ address alongside coordinates and orbital slot when comparing captures.
 
 ## Offset and map issues
 
-* [Instance headers](../src/extract/instance.c#L33) start with three
+* [Instance headers](../../src/extract/instance.c#L33) start with three
   24-bit pointers. The sheets often start six bytes into the header and
   append the next physical record's first six bytes. The next physical
   record need not be the next sibling. Block-end padding can intervene.
@@ -121,7 +121,7 @@ python3 -m pip install --target build/xls-deps xlrd==2.0.2
 make test-workbooks WORKBOOK_DIR="$HOME/Downloads/starflight"
 ```
 
-The [audit](../tests/workbook_audit.py) writes summary.csv, issues.csv
+The [audit](../../tests/workbook_audit.py) writes summary.csv, issues.csv
 and maps.csv under ignored build/workbooks. The issue report distinguishes
 literal file values from candidate aligned values. The map report gives
 signed start and end deltas for matching directory names. A name match

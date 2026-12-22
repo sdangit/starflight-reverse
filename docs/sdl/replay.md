@@ -1,6 +1,6 @@
 # SDL replay baseline
 
-Run from the repository root with the [reference files](../README.md#building-and-running-on-macos).
+Run from the repository root with the [reference files](../../README.md#building-and-running-on-macos).
 The SF1 target needs SDL2. SF2 also needs Unicorn and its VGA resources.
 
 ```sh
@@ -9,7 +9,7 @@ make test-replay-sf1
 make test-replay-sf2
 ```
 
-The first command runs both games. The [runner](../tests/replay.py)
+The first command runs both games. The [runner](../../tests/replay.py)
 checks the source SHA-256 values before and after each process, selects
 dummy SDL drivers and runs each script twice. It compares the ordered
 traces and reports the first different record. The two traces per game
@@ -29,14 +29,14 @@ cannot pass merely by matching each other.
 
 | Script | Scripted actions | Expected outcome |
 | --- | --- | --- |
-| [SF1](../tests/sf1.keys) | EGA, advance intro, right twice, Escape, 9 | Walker moves from (16,99) to (28,99). Confirm the menu image before ending unsaved |
-| [SF1 Options](../tests/sf1-options.keys) | Escape, 2, move right, Escape, 1, acknowledge | Restore the frame, move, write both stack blocks to RAM and exit |
-| [SF1 docking](../tests/sf1-dock.keys) | Enter docking bay, select another officer, resume through Options and move selection back | Verify the dissolve, cockpit frames and menu return |
-| [SF1 launch](../tests/sf1-launch.keys) | Launch, select Navigator, maneuver right six times and return to the bridge | Check starfield, system coordinates and Options |
+| [SF1](../../tests/sf1.keys) | EGA, advance intro, right twice, Escape, 9 | Walker moves from (16,99) to (28,99). Confirm the menu image before ending unsaved |
+| [SF1 Options](../../tests/sf1-options.keys) | Escape, 2, move right, Escape, 1, acknowledge | Restore the frame, move, write both stack blocks to RAM and exit |
+| [SF1 docking](../../tests/sf1-dock.keys) | Enter docking bay, select another officer, resume through Options and move selection back | Verify the dissolve, cockpit frames and menu return |
+| [SF1 launch](../../tests/sf1-launch.keys) | Launch, select Navigator, maneuver right six times and return to the bridge | Check starfield, system coordinates and Options |
 | SF1 `--orbit` | Reuse the launch prefix, move right, left and down four times | Verify context 5 → 1 → 2 → 1 → 2, seven sampled positions and return to bridge |
-| [SF1 Ship Configuration](../tests/sf1-config.keys) | Walk to (76,46), enter, buy two cargo pods, exit and move up | Pod masks 0, 1, 3 give masses 100, 110, 120 tons. Walker returns to (76,46) and reaches (76,52) before Escape |
-| [SF2](../tests/sf2.keys) | VGA startup, advance intro, right twice, Escape, option 2, acknowledge | Walker moves from (6,82) to (18,82). Both completed LASTSAVE files match the live RAM disks byte for byte at exit |
-| [SF2 launch](../tests/sf2-launch.keys) | Launch, maneuver, return to home orbit, depart again without disembarking and save | Verify the guest divide handler, continued movement and both RAM archives |
+| [SF1 Ship Configuration](../../tests/sf1-config.keys) | Walk to (76,46), enter, buy two cargo pods, exit and move up | Pod masks 0, 1, 3 give masses 100, 110, 120 tons. Walker returns to (76,46) and reaches (76,52) before Escape |
+| [SF2](../../tests/sf2.keys) | VGA startup, advance intro, right twice, Escape, option 2, acknowledge | Walker moves from (6,82) to (18,82). Both completed LASTSAVE files match the live RAM disks byte for byte at exit |
+| [SF2 launch](../../tests/sf2-launch.keys) | Launch, maneuver, return to home orbit, depart again without disembarking and save | Verify the guest divide handler, continued movement and both RAM archives |
 
 Each input line contains decimal milliseconds and a decimal key separated
 by a space. Times increase in multiples of 5 below 90000. The default
@@ -51,7 +51,7 @@ conditions. The Python wrapper adds source validation and assertions.
 ## Evidence from the first scripts
 
 Each basic two-step run observes the initial walker and two repetitions of slots
-3, 4, 5, 4, 3, 0. The [observer](../src/emul/replay.c) checks the active
+3, 4, 5, 4, 3, 0. The [observer](../../src/emul/replay.c) checks the active
 overlay, source segment, dimensions, table bounds and stride. It records
 the live mask fingerprint before the SF1 software blit or SF2 driver call.
 Both games produced the same relative positions and masks across all
@@ -64,7 +64,7 @@ reconstruction remain open.
 Run `python3 -B tests/replay.py 1 --personnel` to compare the visible EGA
 frame at rest, after walking and inside Personnel. The replay checks the
 whole image because walker poses and input still work on a blank screen.
-[PORT-PIC](../starflt1-out/overlays/PORTMENU-OV.c#L1674) draws to the
+[PORT-PIC](../../starflt1-out/overlays/PORTMENU-OV.c#L1674) draws to the
 hidden page before `SCR-RES` copies it to the display. Drawing to the
 display during preparation lets the subsequent copy erase the scene.
 The 72×120 cockpit view has a separate row table.
@@ -73,7 +73,7 @@ The 72×120 cockpit view has a separate row table.
 
 Run `python3 -B tests/replay.py 1 --config` separately or as part of
 `make test-replay-sf1`. The original +BIT at 4af3 counts set bits in a
-16-bit cell. [(.MASS)](../starflt1-out/overlays/SHIPGRPH-OV.c#L219)
+16-bit cell. [(.MASS)](../../starflt1-out/overlays/SHIPGRPH-OV.c#L219)
 adds ten tons per occupied pod bay. The replay samples the SHIP record
 at offsets 1f and 27 while CONFIG-OV is active. The purchases stay in RAM.
 The test selects Exit in the menu and moves the walker before sending
@@ -96,12 +96,12 @@ The docking test compares the selected officer before and after Resume.
 ## SF1 launch and system movement
 
 Run `python3 -B tests/replay.py 1 --launch` or `make test-replay-sf1`.
-The [launch script](../tests/sf1-launch.keys) uses the same disposable
+The [launch script](../../tests/sf1-launch.keys) uses the same disposable
 preflight setup, selects Captain and launches. It enters dummy answers at
 the security prompts and follows the game's retry path. Discard this state
 because those answers may affect later play.
 
-Both games check [countdown cadence](timing.md#launch-countdown-measurements)
+Both games check [countdown cadence](../runtime/timing.md#launch-countdown-measurements)
 in their launch replays. After countdown the game populates the icon list. The missing `!IB`
 handler stopped execution at this point, before FLUX could draw the
 starfield. The test checks 150 view transfers with at least 140 distinct
@@ -129,17 +129,17 @@ answer. No test state is carried into a normal session.
 The flight script enters the docking bay, launches, selects Navigator
 and flies right, left and down. The guest reports contexts 5 → 1 → 2 →
 1 → 2. It briefly returns to home orbit and flies out again without
-disembarking. On this path [WDB7E](../starflt2-out/overlays/HYPER-OV.c)
+disembarking. On this path [WDB7E](../../starflt2-out/overlays/HYPER-OV.c)
 scales the ship's coordinates for the auxiliary display using WDA00.
 The divisor reaches zero. The Forth chain goes through `*/`, `*/MOD`,
 `M/` and `U/MOD` to `DIV BX` at `0193:11f0` with SI `1153`.
 
-At setup the [guest SET0/ routine](../starflt2-out/starflt.c) deliberately
+At setup the [guest SET0/ routine](../../starflt2-out/starflt.c) deliberately
 divides by zero to select its exception handler. The SF2 runtime uses
 8086 return addresses. It saves the IP following the division and
 dispatches the installed vector through the guest interrupt frame.
 The startup probe selects `0193:01c7`, where the original program clears
-AX and DX and executes IRET. [The runtime](../src/emul/sf2.c) checks
+AX and DX and executes IRET. [The runtime](../../src/emul/sf2.c) checks
 14 known DIV and IDIV sites for zero divisors and quotient overflow
 before Unicorn executes them. It checks instruction bytes because
 overlay addresses are reused. Valid divisions execute normally.
@@ -160,7 +160,7 @@ two separate weapon record changes. See [Gorzek](sf2-gorzek.md).
 
 Normal terminal output includes guest milliseconds, named overlay
 loads, context transitions, handled divide exceptions and DOS exits.
-[DAMAGE-OV](../starflt2-out/overlays/DAMAGE-OV.c#L1107) calls the same
+[DAMAGE-OV](../../starflt2-out/overlays/DAMAGE-OV.c#L1107) calls the same
 GAME OVER routine for hull destruction and crew death. It waits for
 input and calls `BYE`. The reference executable terminates via INT 20h.
 The emulator identifies the cause at BIOS keyboard polling by checking
@@ -259,7 +259,7 @@ python3 -B tests/dos_timing.py --walk
 Each SDL script sends sixteen individual Right presses one second apart.
 It checks the masks and positions for every stride, two clicks per stride
 and the usual stop condition. A 20 ms tolerance around each [measured
-DOS median](timing.md#sound-and-walking-cadence) allows for different
+DOS median](../runtime/timing.md#sound-and-walking-cadence) allows for different
 starting phases while catching the earlier short gaps. The last command
 runs DOSBox Staging on disposable copies and prints audio onset data.
 Use gaps below 250 ms to exclude pauses between strides.
@@ -275,7 +275,7 @@ There is no catch-up loop. Releasing the key or losing focus cancels
 repetition. While SF1 installs XKEYINT, a new direction replaces the
 last unconsumed direction. Text and action keys stay ordered. SF2
 preserves discrete taps, consistent with its DOS cold-load trial.
-See [the burst measurements](timing.md#rapid-direction-input). Scripted input normally supplies individual guest commands.
+See [the burst measurements](../runtime/timing.md#rapid-direction-input). Scripted input normally supplies individual guest commands.
 The `--hold` scripts use `+333` and `-333` for Right down and up. A 3.5 s
 hold produced 13 strides in each game. The final pose finished 209 ms
 after release in SF1 and 268 ms in SF2.
@@ -292,7 +292,7 @@ python3 -B tests/replay.py 2 --idle
 python3 -B tests/dos_timing.py --idle
 ```
 
-The DOS test uses 77 seconds per game. See the [idle comparison](timing.md#starport-idle-animation).
+The DOS test uses 77 seconds per game. See the [idle comparison](../runtime/timing.md#starport-idle-animation).
 
 The trace includes the input hashes, runtime profile, guest key reads,
 disk write payload fingerprints, audio commands and 250 ms checkpoints.
@@ -305,7 +305,7 @@ full snapshots. Standard replays retain only diagnostics.
 
 ## Limits
 
-- The [initial calibration](timing.md) uses 384 Forth steps per ms in
+- The [initial calibration](../runtime/timing.md) uses 384 Forth steps per ms in
   SF1 and 3090 Unicorn instructions per ms in SF2. Both use the same
   work budgets for live play and replay. Compare traces within a backend
   and version. The scripts also check elapsed startup time and final MPS.
@@ -318,8 +318,8 @@ full snapshots. Standard replays retain only diagnostics.
 
 
 The SF1 target also compares changed disk ranges from both runs of each
-route and checks the [overlay byte inventory](sf1-opcodes.md#5-gameplay-and-disk-changes).
+route and checks the [overlay byte inventory](../runtime/sf1-opcodes.md#5-gameplay-and-disk-changes).
 The `.writes` files in `build/replay` contain offsets, lengths and half-open
 changed ranges. Default replay disk changes remain in RAM. The separate
-[save tests](save-state.md#sdl-version-1) specify a temporary directory
+[save tests](../saves/save-state.md#sdl-version-1) specify a temporary directory
 to persist and reload isolated replay generations.

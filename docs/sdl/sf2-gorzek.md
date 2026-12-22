@@ -8,9 +8,9 @@ response, artificial minimum chance or extended deadline.
 
 ## Where communication can stall
 
-[COMM-OV](../starflt2-out/overlays/COMM-OV.c) gets its originator from
+[COMM-OV](../../starflt2-out/overlays/COMM-OV.c) gets its originator from
 (AORIGI). In the supplied pair the instance at B 0x9cce is class 52,
-species 18. Its byte at +12 is 20. [COMMSPEC-OV](../starflt2-out/overlays/COMMSPEC-OV.c)
+species 18. Its byte at +12 is 20. [COMMSPEC-OV](../../starflt2-out/overlays/COMMSPEC-OV.c)
 maps species 18 through SA-CASE to the three word addresses in F485,
 including GORZEK>UHL at EB64.
 
@@ -76,7 +76,7 @@ cycles. A 3000-cycle run without a reply returned negative.
 ## What these tests establish
 
 Run `make test-sf2-comm` and `make test-dos-comm` with the reference
-files. [The harness](../tests/sf2_comm.py) redirects PORTM on temporary
+files. [The harness](../../tests/sf2_comm.py) redirects PORTM on temporary
 media to exercise the original DOS words. It sets the originator and
 cargo separately from navigation. The prompt fixture stops at the
 decision, skipping EDL effects and the outgoing response animation.
@@ -87,7 +87,7 @@ specific exit code, trace fields and timing.
 The separate WEA63 tests compare both changed blocks after an immediate
 exit and after SAVE-BU. Only the weapon button was durable in the first
 case. The later flush also persisted the artifact name. Both results
-matched across DOS and SDL. See [the record offsets](disk-write-findings.md#the-sf2-weapon-change-has-two-persistence-boundaries).
+matched across DOS and SDL. See [the record offsets](../saves/disk-write-findings.md#the-sf2-weapon-change-has-two-persistence-boundaries).
 The transfer test carries just those two verified records to clean media,
 runs DOS Save & Quit, verifies LASTSAVE, resumes in SDL and checks both
 block fingerprints in the second archive. This isolates record persistence.

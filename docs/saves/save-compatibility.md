@@ -1,9 +1,9 @@
 # What the DOS games actually save
 
-See the [starting image and resume audit](start-and-resume.md) for player
+See the [starting image and resume audit](../media/start-and-resume.md) for player
 records, startup resets and values restored from the stacks. The
-[field tests](sdl-field-tests.md) exercise SF1 flight and combat and
-SF2 terrain vehicle controls. The [Gorzek transfer](sf2-gorzek.md)
+[field tests](../sdl/sdl-field-tests.md) exercise SF1 flight and combat and
+SF2 terrain vehicle controls. The [Gorzek transfer](../sdl/sf2-gorzek.md)
 checks the two weapon records across DOS and SDL saves.
 
 **General byte compatibility remains unproven.** The [SF2 SDL cross-check](#sf2-sdl-cross-check) covers one starport scenario. We can
@@ -13,7 +13,7 @@ writes and disk protocol to work together. Both games store a continuation
 of the running Forth program. A record of crew, cargo and world state alone
 would lose the point at which execution resumes.
 
-The [original overlay code and x86 tests](forthought.md#dictionary-pointers-in-saves)
+The [original overlay code and x86 tests](../runtime/forthought.md#dictionary-pointers-in-saves)
 also confirm that SF1 saves four live dictionary pointers in each saved
 overlay header, even when their values happen to be unchanged.
 
@@ -21,8 +21,8 @@ overlay header, even when their values happen to be unchanged.
 
 DOSBox Staging 0.83.1, normal core, 3,000 cycles, dummy SDL video and audio,
 fresh processes, isolated writable directories. SF1 used the [loose
-reference trio](starflight1.sha256) in EGA mode. SF2 used the [installed
-TDC set](starflight2.sha256) with its additional assets and the reference
+reference trio](../media/starflight1.sha256) in EGA mode. SF2 used the [installed
+TDC set](../media/starflight2.sha256) with its additional assets and the reference
 COM files in VGA mode. All offsets below are decimal, zero-based and local
 to one file. Ranges exclude their upper bound. Words are little-endian.
 
@@ -43,22 +43,22 @@ used as the next save. The executable stayed byte-identical.
 | Reload second save vs archived second save at the sampled point | Only byte 4088 changed from 1 to 0 | Same |
 
 The first two runs had the **same** timestamp word 0x52a4. A[66664,66666)
-maps to [SEED](../starflt1-out/starflt.c#L12984) at guest address 0x4ab0.
+maps to [SEED](../../starflt1-out/starflt.c#L12984) at guest address 0x4ab0.
 Its values were 0x2a99 and 0x7804. The checksum changed from 0xa209 to
 0xa1c2. A timing or RNG difference can affect future play. Do not mask it
 to make a replay pass or use the timestamp as a unique generation ID.
 
 ### The menu saves the clock on the parameter stack
 
-The live [TIME](../starflt1-out/starflt.c#L8892) words at 0x0188 and
+The live [TIME](../../starflt1-out/starflt.c#L8892) words at 0x0188 and
 0x018a lie below the saved DS range. They still survive. SF1's
-[VECTORERRORS table](../starflt1-out/overlays/GAME-OV.c#L564) includes
+[VECTORERRORS table](../../starflt1-out/overlays/GAME-OV.c#L564) includes
 the high and low clock words and both halves of LAST-UPDATE.
-[PUSHVECT and POPVECT](../starflt1-out/overlays/GAME-OV.c#L1875)
-save and restore those values around [the options menu](../starflt1-out/overlays/GAME-OV.c#L2955).
+[PUSHVECT and POPVECT](../../starflt1-out/overlays/GAME-OV.c#L1875)
+save and restore those values around [the options menu](../../starflt1-out/overlays/GAME-OV.c#L2955).
 PRMSAV stores that stack on disk. PRMLOD and RETJMP return through the
-menu exit code. SF2's [VECTORS](../starflt2-out/overlays/MODGAME.c#L735)
-and [push/pop routines](../starflt2-out/overlays/MODGAME.c#L2152)
+menu exit code. SF2's [VECTORS](../../starflt2-out/overlays/MODGAME.c#L735)
+and [push/pop routines](../../starflt2-out/overlays/MODGAME.c#L2152)
 use the same clock addresses.
 
 In the captured starport frames the low word is at saved SP + 6 and
@@ -78,15 +78,15 @@ The longer menu wait advanced KEYTIME by 6,664 ms and left the saved
 clock unchanged. After loading each pair in a fresh DOSBox process and
 repeating the same movement and save script, all four timing columns
 converged. The resulting A checksums still differed (0x52e4 vs 0x5390).
-The [header timestamp](../starflt1-out/overlays/GAME-OV.c#L1379)
+The [header timestamp](../../starflt1-out/overlays/GAME-OV.c#L1379)
 samples a later 16-bit value. Using it to resume time would be incorrect.
-The [hour calculation](../starflt1-out/starflt.c#L25383) also has saved
+The [hour calculation](../../starflt1-out/starflt.c#L25383) also has saved
 state. SF1 A offsets 71710, 71724 and 71738 hold STAR-HR, STARDATE and
 TIME-PASSING. All three were zero at the starport. REAL-MS at 72617
 was 10,000 and LAST-UPDATE at 72633 was zero.
 
 An alien timeout needs separate verification. The [SF1 communication
-code](../starflt1-out/overlays/COMM-OV.c#L1410) sets OK-TALK at 0x6240
+code](../../starflt1-out/overlays/COMM-OV.c#L1410) sets OK-TALK at 0x6240
 (A offset 72696) and a 20,000 ms deadline at **COMM-OV local** 0xda4f
 (B offset 254207 in its disk image). The resident symbol also named
 TIRED-TIME at 0x608b is a different location. The starport captures
@@ -99,13 +99,13 @@ and whether re-entry resets the deadline before testing remaining time.
 The first save changed B at 229187–229188, 229580–229581, 229821,
 229898–229901 and 230767–230768 inclusive. Subtract the PORTMENU-OV file
 start 228864 and add its guest load address 0xe930. These map to five
-variables in [PORTMENU-OV](../starflt1-out/overlays/PORTMENU-OV.c),
-WEA73, WEBFC, WECED, WED3A and WF09F. [SAVE-OVERLAY](../starflt1-out/starflt.c#L19551)
+variables in [PORTMENU-OV](../../starflt1-out/overlays/PORTMENU-OV.c),
+WEA73, WEBFC, WECED, WED3A and WF09F. [SAVE-OVERLAY](../../starflt1-out/starflt.c#L19551)
 writes overlay memory to disk. No INSTANCE bytes changed in this short test.
 
 The second save contains an especially useful check. **B[331606,331828)
 in GAME-OV equals the entire previous A[131072,131294) return-stack
-record**, byte for byte. [WED22](../starflt1-out/overlays/GAME-OV.c#L2324)
+record**, byte for byte. [WED22](../../starflt1-out/overlays/GAME-OV.c#L2324)
 stages it at 0xde86. With GAME-OV starting at 331536 and loaded at 0xde40,
 this predicts exactly 331606. The previous stack can survive outside SAVE.
 
@@ -118,12 +118,12 @@ Treat it as residual data of uncertain origin, not a verified save fixture.
 
 ### A flag can precede the entire payload
 
-In the reference headers [SIGFLD](../starflt1-out/starflt.c#L16386)
+In the reference headers [SIGFLD](../../starflt1-out/starflt.c#L16386)
 locates signature bytes at 4080–4083, timestamp at 4084, checksum at 4086,
-save flag at 4088 and version at 4090. [START.GAME](../starflt1-out/overlays/GAME-OV.c#L3012)
+save flag at 4088 and version at 4090. [START.GAME](../../starflt1-out/overlays/GAME-OV.c#L3012)
 uses the timestamp to choose the load path. A nonzero timestamp can also
-mean a game is in progress. [WE7B6](../starflt1-out/overlays/GAME-OV.c#L1520)
-checks the flag. [SETSAVE](../starflt1-out/overlays/GAME-OV.c#L2396)
+mean a game is in progress. [WE7B6](../../starflt1-out/overlays/GAME-OV.c#L1520)
+checks the flag. [SETSAVE](../../starflt1-out/overlays/GAME-OV.c#L2396)
 runs before the payload writer.
 
 A separate repeat sampled the host files approximately every 10 ms.
@@ -141,14 +141,14 @@ within DOS or crash durability.
 
 On a reused pair the old payload might already look valid. A matching
 checksum and two set flags cannot establish that the latest save finished.
-On load [WED92](../starflt1-out/overlays/GAME-OV.c#L2415) clears the flags
+On load [WED92](../../starflt1-out/overlays/GAME-OV.c#L2415) clears the flags
 while leaving the payload and its matching checksum in place.
 
 ## Byte map and independently computed checksums
 
-The [SF1 transfer loop](../starflt1-out/overlays/GAME-OV.c#L2098) adds
+The [SF1 transfer loop](../../starflt1-out/overlays/GAME-OV.c#L2098) adds
 unsigned bytes modulo 65536, including only the used length of a final
-partial block. [SF2 MODGAME](../starflt2-out/overlays/MODGAME.c#L2370)
+partial block. [SF2 MODGAME](../../starflt2-out/overlays/MODGAME.c#L2370)
 uses a related layout. For these captures the sum of the three indicated
 A slices exactly reproduces the stored word at 4086 in all six SF1
 completed saves (including the two menu delay tests) and both
@@ -171,24 +171,24 @@ guest memory configuration. The expression is
 `((SYSK * 64 - 1 - base) * 16) & 0xffff`, using LFSEG + 0x32 for SF1
 and SSYSEG for SF2. The captured bases 0x76d6 and 0x71dd are consistent
 with SYSK 518 and lengths 43,664 and 64,032. The generated C for
-[ARRAYSPACE](../starflt1-out/overlays/GAME-OV.c#L2195) shows a right shift.
-The [actual 16* instruction](../starflt1-out/starflt.c#L12766) shifts left,
-as does [SDL](../src/emul/call.c#L2435). Do not hard-code these measured
+[ARRAYSPACE](../../starflt1-out/overlays/GAME-OV.c#L2195) shows a right shift.
+The [actual 16* instruction](../../starflt1-out/starflt.c#L12766) shifts left,
+as does [SDL](../../src/emul/call.c#L2573). Do not hard-code these measured
 ends into a general importer or clear the gaps.
 
 ### The saved stacks control execution
 
-[PRMSAV and RETSAV](../starflt1-out/overlays/GAME-OV.c#L1999) copy fixed
+[PRMSAV and RETSAV](../../starflt1-out/overlays/GAME-OV.c#L1999) copy fixed
 windows below the guest stack bases at [0x078c] and [0x078e], including
 bytes outside the active frames. PRMLOD restores SP. RETJMP restores BP,
 adds four, takes the next instruction pointer from that frame and resumes
 Forth dispatch. In the first capture BP was 0xf7ae and SP was 0xf6c4.
-The debugger's [0xf7ce](../src/emul/callstack.c#L16) is two bytes
+The debugger's [0xf7ce](../../src/emul/callstack.c#L16) is two bytes
 below the actual R0 at 0xf7d0. [Executing RETJMP](resume-paths.md)
 gives SI = 0x4a56 from A[131264,131266), the EXIT in CASE. The next
 return at A[131266,131268) is 0xf4f6 inside GAMEOPTIONS.
 
-[SF1 DATALOAD](../starflt1-out/overlays/GAME-OV.c#L2430) also preserves
+[SF1 DATALOAD](../../starflt1-out/overlays/GAME-OV.c#L2430) also preserves
 11 HOST entries around restoring DS, including memory, cache and graphics
 settings, then rebuilds runtime structures. SF2 has 15 entries. A direct
 memory copy into a new process would skip this work. Validate guest bounds
@@ -199,7 +199,7 @@ or a narrower set of supported conversion points.
 ## Starflight 2 has a different completion protocol
 
 Launch STARFLT2 VGA, reach the starport and use Escape option 1 (Save &
-Resume) or 2 (Save & Quit) in separate fresh runs. [The copy routine](../starflt2-out/overlays/MODGAME.c#L3073)
+Resume) or 2 (Save & Quit) in separate fresh runs. [The copy routine](../../starflt2-out/overlays/MODGAME.c#L3073)
 creates LASTSAVE.SVA and LASTSAVE.SVB sequentially. Test each by copying
 it onto STAR2A.COM and STAR2B.COM in a fresh installed directory.
 
@@ -220,7 +220,7 @@ it onto STAR2A.COM and STAR2B.COM in a fresh installed directory.
 
 ## Versioned SDL saves
 
-`make test-dos-saves` runs [both starport tests](../tests/dos_saves.py)
+`make test-dos-saves` runs [both starport tests](../../tests/dos_saves.py)
 in temporary directories, using DOSBox Staging with the normal core at
 3000 cycles. Each starts with a versioned SDL save and the playtest
 balance. The harness puts its pair in a private DOS installation, moves
@@ -259,7 +259,7 @@ pixels, elapsed timers and every byte on disk can still differ.
 
 ## SF2 SDL cross-check
 
-The [SF2 SDL runner](../src/emul/sf2.c) executed the original SF2
+The [SF2 SDL runner](../../src/emul/sf2.c) executed the original SF2
 program and VGA driver with Unicorn on Apple Silicon. A diagnostic build
 copied its RAM-only LASTSAVE pair to ignored test files after completion.
 The normal executable does not export these files.
@@ -280,7 +280,7 @@ See the [write inventory](write-inventory.md) for measured transfer ranges.
 
 ## Repeating the comparison
 
-Run [the read-only audit](../tests/save_audit.py) from the repository
+Run [the read-only audit](../../tests/save_audit.py) from the repository
 with the original references available. It checks baseline hashes and
 directory identity, reports changed directory entries and recomputes the
 observed sum. It does not execute game code or certify a pair as safe or
@@ -289,7 +289,7 @@ complete. A mismatch can also indicate a different memory profile.
 ```sh
 python3 tests/save_audit.py 1 /path/to/STARA.COM /path/to/STARB.COM
 python3 tests/save_audit.py 2 /path/to/LASTSAVE.SVA /path/to/LASTSAVE.SVB
-shasum -a 256 -c docs/starflight1.sha256 docs/starflight2.sha256
+shasum -a 256 -c docs/media/starflight1.sha256 docs/media/starflight2.sha256
 ```
 
 For a lossless archive or repackaging round trip, require exact equality of

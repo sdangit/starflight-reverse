@@ -23,7 +23,7 @@ the three game files. All executables contain the FORTHOUGHT 2.52 banner. All se
 have a 256,000-byte STARA.COM and a 362,496-byte STARB.COM. Neither the
 banner nor the disk sizes uniquely identify a build.
 
-Run `shasum -a 256 -c docs/starflight1.sha256` from the repository root to
+Run `shasum -a 256 -c docs/media/starflight1.sha256` from the repository root to
 verify the [original fingerprints](starflight1.sha256) of the 27 game
 files and the extra STARB.CO_. These hashes identify the copies examined
 here. They do not establish an official or unmodified release.
@@ -56,8 +56,8 @@ Offsets are zero-based decimal bytes within each file, inclusive at both ends.
 | STARB.COM | INSTANCE | 4,096–154,623 | 3,072–153,599 |
 | STARB.COM | STP-OV | 361,008–362,447 | 360,160–361,599 |
 
-The [directory description](../README.md#directory-in-staracom-and-starbcom)
-covers the working set. The [extractor](../src/disasOV/extract.c#L111)
+The [directory description](../../README.md#directory-in-staracom-and-starbcom)
+covers the working set. The [extractor](../../src/disasOV/extract.c#L111)
 reads 48 records per 1,024-byte block in STARA.COM. Each 21-byte record
 has a 12-byte name and little-endian start and end paragraph numbers at
 offsets 13 and 15. Multiply the start by 16 and use `(end + 1) * 16` as the
@@ -100,11 +100,11 @@ byte is a space. SAVE and INSTANCE account for 96,629 differences (94.9%).
 A staged demo scenario could account for the populated records. INSTANCE
 also contains initial world data, so differences alone cannot prove prior play.
 The remaining 5,206 bytes include changes to code overlays. The
-[DOS save audit](save-compatibility.md) confirmed writes to overlay variables
+[DOS save audit](../saves/save-compatibility.md) confirmed writes to overlay variables
 and stack buffers during play. The populated [a1] pair has zero timestamps
 and save flags. Its loadability remains unverified. See the
-[save routine](../starflt1-out/overlays/GAME-OV.c#L2541) and the
-[emulator's in-memory writes](../src/emul/call.c#L165).
+[save routine](../../starflt1-out/overlays/GAME-OV.c#L2541) and the
+[emulator's in-memory writes](../../src/emul/call.c#L232).
 
 **[a2]** matches untagged TDC's STARA.COM exactly. Its STARB.COM matches
 the extra `tdc/STARB.CO_` byte for byte. The two STARB.COM files differ
@@ -142,7 +142,7 @@ These are Forth code field addresses in GAME-OV, two bytes before each body.
 | TDC, alternate B, [a2] | 0xedc4 | 0xe822 | 0xed45 | 0xed25 |
 | TDC [a1] | 0xed55 | 0xe824 | 0xecc8 | 0xeca8 |
 
-The [reference test](save-state.md#why-a-working-copy-matters) reproduces
+The [reference test](../saves/save-state.md#why-a-working-copy-matters) reproduces
 the warning with both DOS and exported saves. Its menu labels option 9
 `END GAME UNSAVED`. All three TDC sets say only `END GAME`.
 
@@ -166,10 +166,10 @@ starting the next session.
 
 ## What STP-OV does
 
-The [SECURE entry point](../starflt1-out/starflt.c#L29387) loads this
+The [SECURE entry point](../../starflt1-out/starflt.c#L29387) loads this
 1,440-byte overlay and calls STP. The overlay [prompts for a security
-code](../starflt1-out/overlays/STP-OV.c#L669), requests confirmation,
-[checks the response and handles a retry](../starflt1-out/overlays/STP-OV.c#L847).
+code](../../starflt1-out/overlays/STP-OV.c#L669), requests confirmation,
+[checks the response and handles a retry](../../starflt1-out/overlays/STP-OV.c#L847).
 The repository does not spell out the initials. The two TDC bytes are in
 this overlay, outside the saved game regions. Their precise effect and
 which copy came first remain unverified. The checked-in disassembly is

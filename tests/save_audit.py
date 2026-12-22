@@ -1,4 +1,4 @@
-"""Read-only comparison for the DOSBox captures described in docs/save-compatibility.md."""
+"""Read-only comparison for the DOSBox captures described in docs/saves/save-compatibility.md."""
 
 import argparse
 from hashlib import sha256
@@ -39,7 +39,7 @@ def main():
     parser.add_argument("b", type=Path)
     args = parser.parse_args()
     game = args.game
-    manifest = (ROOT / f"docs/starflight{game}.sha256").read_text().splitlines()
+    manifest = (ROOT / f"docs/media/starflight{game}.sha256").read_text().splitlines()
     refs = {name: digest for digest, name in (line.split(maxsplit=1) for line in manifest)}
     baseline = []
     pair = []

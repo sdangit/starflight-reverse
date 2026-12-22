@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def references(game):
-    manifest = (ROOT / f"docs/starflight{game}.sha256").read_text().splitlines()
+    manifest = (ROOT / f"docs/media/starflight{game}.sha256").read_text().splitlines()
     hashes = {name: digest for digest, name in (line.split(maxsplit=1) for line in manifest)}
     images = {}
     for suffix in ("A", "B"):

@@ -1,10 +1,10 @@
 # Disk writes in the SF1 and SF2 reference binaries
 
-See the [starting image and resume audit](start-and-resume.md) for player
+See the [starting image and resume audit](../media/start-and-resume.md) for player
 records, startup resets and values restored from the stacks.
 
-First static pass against the loose trios in the [SF1](starflight1.sha256)
-and [SF2](starflight2.sha256) manifests. The [SF1 report](starflight1-write-paths.csv)
+First static pass against the loose trios in the [SF1](../media/starflight1.sha256)
+and [SF2](../media/starflight2.sha256) manifests. The [SF1 report](starflight1-write-paths.csv)
 and [SF2 report](starflight2-write-paths.csv) contain selected edges, field
 candidates and worked paths. No region is certified immutable by this pass.
 Addresses are hexadecimal guest addresses. File ranges are decimal, zero-based
@@ -19,8 +19,8 @@ itself specifies +17 and a two-byte field. The actual store agrees with it.
 
 | Game | Store in VITA-OV | If the active record is BOX 44 | Reference contents |
 | --- | --- | --- | --- |
-| [SF1](../starflt1-out/overlays/VITA-OV.c#L2280) | f48a | B [155345,155347) | BOX 45, bytes 1 and 2 |
-| [SF2](../starflt2-out/overlays/VITA-OV.c#L648) | f4b6 | B [180897,180899) | BOX 45, bytes 1 and 2 |
+| [SF1](../../starflt1-out/overlays/VITA-OV.c#L2280) | f48a | B [155345,155347) | BOX 45, bytes 1 and 2 |
+| [SF2](../../starflt2-out/overlays/VITA-OV.c#L648) | f4b6 | B [180897,180899) | BOX 45, bytes 1 and 2 |
 
 Both destinations contain the letters VA in EVALUATIONS. The calculation
 assumes successful creation, insertion, opening and record selection with
@@ -29,10 +29,10 @@ does not establish that a changed label reaches disk or appears on screen.
 Preserve the actual addressing behavior until the cache and context paths
 are resolved. Clamping stores to their declared record would change it.
 
-The [SF1 field loader](../starflt1-out/starflt.c#L17139) checks the current
+The [SF1 field loader](../../starflt1-out/starflt.c#L17139) checks the current
 file and record against the cache. On a hit it uses the cached pointer
 plus the field offset. On a miss it uses the descriptor's stride and start.
-[SF2](../starflt2-out/starflt.c#L17529) additionally checks the descriptor's
+[SF2](../../starflt2-out/starflt.c#L17529) additionally checks the descriptor's
 file ID against FILE# and has an AFIELD error path. An SF1 descriptor name
 alone cannot establish the destination.
 
@@ -55,8 +55,8 @@ addresses and generic memory operations still need analysis.
 
 ## The SF2 weapon change has two persistence boundaries
 
-On the affirmative branch in [GORZEK>UHL](../starflt2-out/overlays/COMMSPEC-OV.c#L1377),
-ebd6 calls [WEA63](../starflt2-out/overlays/COMMSPEC-OV.c#L1275).
+On the affirmative branch in [GORZEK>UHL](../../starflt2-out/overlays/COMMSPEC-OV.c#L1377),
+ebd6 calls [WEA63](../../starflt2-out/overlays/COMMSPEC-OV.c#L1275).
 The analyzer verifies the threaded sequence and reads its operands.
 
 1. At ea73, write 6 to BUTTONS record 1 +72, B [196097,196098).
@@ -69,22 +69,22 @@ The analyzer verifies the threaded sequence and reads its operands.
 
 The record locator skips incomplete record slots at block ends. The length
 depends on the live phrase. The measured baseline count cannot bound all
-saves. [DOSBox and SDL probes](sf2-gorzek.md) confirmed that an exit
+saves. [DOSBox and SDL probes](../sdl/sf2-gorzek.md) confirmed that an exit
 immediately after WEA63 leaves the button updated and the old name on
 disk. A subsequent SAVE-BU persists the name too.
 
 ## SF2 can remove the previous backup before replacing it
 
-[WF259](../starflt2-out/overlays/MODGAME.c#L3215) calls WF194 before WF1C5.
+[WF259](../../starflt2-out/overlays/MODGAME.c#L3215) calls WF194 before WF1C5.
 WF194 opens LASTSAVE.SVB, keeps the open-success flag, attempts FCB delete
 (DOS AH=13h) and drops the delete status. WF1C5 queries free space.
 The OR combines the open result and space test. On the copy branch
-[WF13C and WF168](../starflt2-out/overlays/MODGAME.c#L3073) replace A then B.
+[WF13C and WF168](../../starflt2-out/overlays/MODGAME.c#L3073) replace A then B.
 A successful delete followed by interruption can leave the old A without
-its B. The [SDL implementation](../src/emul/sf2.c#L258) can delete the RAM
+its B. The [SDL implementation](../../src/emul/sf2.c#L474) can delete the RAM
 file without emitting a disk-write transfer.
 
-[WDE7E](../starflt2-out/overlays/MODGAME.c#L640) creates the target and
+[WDE7E](../../starflt2-out/overlays/MODGAME.c#L640) creates the target and
 limits copying to 250 and **360** 1 KiB records respectively. A nonzero
 read status exits the loop before the corresponding write. The reference B
 has only 354 records. The existing SF2 capture matches all 250 and 354
@@ -99,7 +99,7 @@ Both binaries have the same initial deferred R/W target at 078c + 006c.
 W3715 passes 1 at 3727 for reads. W3753 checks the dirty byte at cache
 offset 2 and passes 0 at 376f for writes. Its five direct callers are
 two cache replacement sites (37a9 and 3815) and three flush sites (38d7,
-38e1 and 38e7). [W36D7](../starflt2-out/starflt.c#L10476) selects a file
+38e1 and 38e7). [W36D7](../../starflt2-out/starflt.c#L10476) selects a file
 and executes its R/W'S entry. The initial table at 2d87 and the handlers
 installed by MOUNT must be considered separately.
 
@@ -133,12 +133,12 @@ Run from the repository root with the original inputs present.
 make disasOV1 disasOV2
 for game in 1 2; do
   python3 -B tests/write_paths.py "$game" > "build/paths$game.csv"
-  diff -u "docs/starflight$game-write-paths.csv" "build/paths$game.csv"
+  diff -u "docs/saves/starflight$game-write-paths.csv" "build/paths$game.csv"
 done
 ```
 
-[write_paths.py](../tests/write_paths.py) verifies the trio, runs the
-[disassembler](../src/disasOV/disasOV.c) in temporary output directories,
+[write_paths.py](../../tests/write_paths.py) verifies the trio, runs the
+[disassembler](../../src/disasOV/disasOV.c) in temporary output directories,
 and checks exported references against the original bytes. The pre-C index
 covers the base plus 52 or 65 overlays. It contains 55,922 and 66,195
 threaded references and 856 and 1,203 table references respectively.

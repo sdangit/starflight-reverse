@@ -9,8 +9,8 @@ Use external, data-only replacement packs. A 32-bit image can have any
 supported texture size without moving a guest byte. Keep the original
 graphics, fonts, driver files, sounds and world records installed. The
 guest may read, change, save or execute them even when the user sees a
-replacement. The SF1 and SF2 [region](starflight1-regions.csv)
-[maps](starflight2-regions.csv) even classify MUSIC as an overlay.
+replacement. The SF1 and SF2 [region](../saves/starflight1-regions.csv)
+[maps](../saves/starflight2-regions.csv) even classify MUSIC as an overlay.
 
 ## Plan for the switch before implementing it
 
@@ -61,14 +61,14 @@ preference. Log the first unsupported operation for each scene.
 
 ## First pilot — the starport
 
-[Static binding tests](../tests/asset_bindings.py) check the loose builds
+[Static binding tests](../../tests/asset_bindings.py) check the loose builds
 with `make test-static`. Addresses below are hexadecimal in PORTMENU-OV.
-The [SDL replays](replay.md) verify 13 walker draws per game during
+The [SDL replays](../sdl/replay.md) verify 13 walker draws per game during
 rightward motion. Other paths still need runtime coverage.
 
 | Observation | SF1 | SF2 |
 | --- | --- | --- |
-| Background | [PORT-PIC](../starflt1-out/overlays/PORTMENU-OV.c#L1674) draws TPORT-PIC 2c and BPORT-PIC 31 at y=199 and 99 | [WF091 and WF0B7](../starflt2-out/overlays/PORTMENU-OV.c#L839) load STPORT and transfer 15,853 bytes before .RAW. The [SDL host](../src/emul/sf2.c#L84) supplies PORT.RAW |
+| Background | [PORT-PIC](../../starflt1-out/overlays/PORTMENU-OV.c#L1674) draws TPORT-PIC 2c and BPORT-PIC 31 at y=199 and 99 | [WF091 and WF0B7](../../starflt2-out/overlays/PORTMENU-OV.c#L839) load STPORT and transfer 15,853 bytes before .RAW. The [SDL host](../../src/emul/sf2.c#L262) supplies PORT.RAW |
 | Walker setup | f1e9, table f0b5 | f308, table f1d4 |
 | Frame selection | f2b3 | f37e, index multiplication begins at f382 |
 | Idle modification | f18b | f2aa |
@@ -81,9 +81,9 @@ when drawing, including after a load. Do not infer phase from elapsed
 host time. The table length alone does not establish that every slot is
 reachable. Share art across games only through explicit bindings.
 
-SF1 can observe [the BLT arguments](../src/emul/call.c#L1846) before
-the source identity is lost, together with [region restoration](../src/emul/graphics.c#L546).
-SF2 [presents video RAM](../src/emul/sf2.c#L593). Its file reads can
+SF1 can observe [the BLT arguments](../../src/emul/call.c#L2056) before
+the source identity is lost, together with [region restoration](../../src/emul/graphics.c#L744).
+SF2 [presents video RAM](../../src/emul/sf2.c#L1049). Its file reads can
 identify a resource, but cannot locate all later draws. Instrument the
 verified guest dispatch sites with the active overlay and capture
 coordinates there. Avoid a callback on every pixel or instruction.
@@ -132,7 +132,7 @@ scripts or arbitrary memory writes in presentation packs.
 | --- | --- | --- |
 | Portraits, icons and backgrounds | Resource plus record, scene and scale. Allow one composite to replace several source pictures | Clipping, occlusion, highlight states, visibility and fade phase |
 | Animation and effects | Guest pose and event times. Optional extra frames between known poses | Original start, contact and end times. Never delay input for a longer animation or consume guest randomness |
-| Fonts | Font identity and original character code before rasterization. Include symbols and fallback glyphs | Cursor advance, wrapping, reveals and selections. [SF1 1FONT](../starflt1-out/starflt.c#L21468) advances by 4 or 6 units depending on the glyph |
+| Fonts | Font identity and original character code before rasterization. Include symbols and fallback glyphs | Cursor advance, wrapping, reveals and selections. [SF1 1FONT](../../starflt1-out/starflt.c#L21468) advances by 4 or 6 units depending on the glyph |
 | Speech, music and effects | Named cue start, stop, loop and phase. Keep reference synthesis running and mute only a positively identified replacement | Guest waits, pitch changes, interruption and channel priority. If a cue cannot be isolated, use reference audio for that interval |
 | Planets, stars, terrain and weather | Render from existing object identity, terrain, light, rotation and visible state | Coordinates, discovery, navigation, sampling, damage and simulation. Use a separate deterministic cosmetic seed |
 | Dialogue and story illustrations | Chosen phrase or scene ID with resolved values, speaker and reveal progress | Choices, flags, substitutions, timers, clues and input. Keep original wording for the first remaster |

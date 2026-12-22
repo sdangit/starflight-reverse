@@ -1,8 +1,9 @@
 # Starflight-Reverse for macOS
 
 This fork runs Starflight 1 and 2 on macOS through SDL. Both games
-require original game files. See the [documentation index](docs/README.md)
-or skip to the [original upstream README](#original-upstream-readme).
+require original game files.
+
+[What we learned and fixed](docs/fork-history.md) · [Documentation](docs/README.md) · [Original upstream README](#original-upstream-readme)
 
 ## Building and running on macOS
 
@@ -57,8 +58,8 @@ uses the driver in the save. Try either mode without touching your slots.
 
 The loader searches `starflt2-in/`, then its `gog/`, `exodos/` and `tdc/`
 subdirectories. The installed TDC copy contains the extra EGA files.
-See [reference versions](docs/starflight2-versions.md) and
-[display checks and limitations](docs/sdl-field-tests.md#alternate-display-modes).
+See [reference versions](docs/media/starflight2-versions.md) and
+[display checks and limitations](docs/sdl/sdl-field-tests.md#alternate-display-modes).
 
 In SF2 press Escape, then 1 for Save & Resume or 2 for Save & Quit.
 Option 3 resumes and 7 exits without saving. A combat death exits to
@@ -94,7 +95,7 @@ the active slot and generation. The terminal prints the actual path.
 - `--no-save` runs entirely in RAM, even if the guest says save complete.
   Standard smoke and replay tests never touch your slots.
 
-See [save validation and recovery](docs/save-state.md#sdl-version-1)
+See [save validation and recovery](docs/saves/save-state.md#sdl-version-1)
 for tests, limitations and handling damaged generations.
 
 ### Export a save to DOS
@@ -120,7 +121,7 @@ in both working files as soon as it loads a save. Use Escape → 1 to save
 again before leaving DOS. Option 9 or closing DOSBox leaves the working
 pair marked as in progress. If the next launch says “GAME IN PROGRESS
 BUT NOT SAVED”, close DOS and restore both files from the same untouched
-export. [The SDL slot is independent](docs/save-state.md#why-a-working-copy-matters).
+export. [The SDL slot is independent](docs/saves/save-state.md#why-a-working-copy-matters).
 
 **SF2 also marks the working files in progress on load.** Escape → 2
 (Save Game & Quit) creates `LASTSAVE.SVA` and `LASTSAVE.SVB`. Escape → 7
@@ -145,7 +146,7 @@ recording if needed. Playback selects the recorded starting generation
 automatically, runs as fast as possible with sound muted, and keeps
 all writes in RAM. Supply the same `--save-dir` if you used a custom
 one. Keep the recording private. It includes keys typed into the game.
-See [recordings](docs/replay.md#live-session-recordings) for limits.
+See [recordings](docs/sdl/replay.md#live-session-recordings) for limits.
 
 ### Diagnostics
 
@@ -158,7 +159,7 @@ SF_TRACE=1 ./dist/sdl/sf2/emulatesdl 2>&1 | tee build/sf2-session.log
 ```
 
 A line saying `Handling INT 00` during orbital departure means the
-runtime has handed control to [SF2's divide handler](docs/replay.md#sf2-return-to-home-orbit).
+runtime has handed control to [SF2's divide handler](docs/sdl/replay.md#sf2-return-to-home-orbit).
 
 SF1 keeps the latest pending arrow while the game's keyboard handler
 is installed. SF2 keeps individual taps. Holding an arrow
@@ -170,23 +171,23 @@ control arrow movement.
 At the bridge, **Ctrl+S** toggles in-game sound in both games. It also
 removes the wait for each button click while sound is off. Muting the
 computer alone leaves the guest waits intact. See the
-[panel measurements](docs/sdl-field-tests.md#bridge-controls-and-game-sound).
+[panel measurements](docs/sdl/sdl-field-tests.md#bridge-controls-and-game-sound).
 
-Run `make audit-opcodes` to [find missing SF1 SDL handlers](docs/sf1-opcodes.md)
+Run `make audit-opcodes` to [find missing SF1 SDL handlers](docs/runtime/sf1-opcodes.md)
 before playing. Use `make test-opcodes` to check for changes.
-Run `make test-replay` for [repeatable starport runs](docs/replay.md) with
+Run `make test-replay` for [repeatable starport runs](docs/sdl/replay.md) with
 input, drawing, audio and disk comparisons across two runs of each game.
 Run `make test-clock` for the guest timer checks and `make test-dos-timing`
-for the [DOSBox startup comparison](docs/timing.md) with DOSBox Staging installed.
+for the [DOSBox startup comparison](docs/runtime/timing.md) with DOSBox Staging installed.
 Use `make test-dos-flux` for effect timing and `make test-dos-saves test-dos-bridge`
-for [starport and bridge save round trips](docs/save-compatibility.md#versioned-sdl-saves)
+for [starport and bridge save round trips](docs/saves/save-compatibility.md#versioned-sdl-saves)
 on disposable media in both games.
-Run `make test-sf2-comm` for the [Gorzek regression cases](docs/sf2-gorzek.md)
+Run `make test-sf2-comm` for the [Gorzek regression cases](docs/sdl/sf2-gorzek.md)
 and `make test-dos-comm` for comparisons with DOSBox.
 Run `make test-video-modes` for DOS display comparisons and alternate driver save checks.
 Run `make test-graphics test-audio` for SDL component tests and
 `make test-sf2` for a headless SF2 starport and Save & Quit test with the
-game files present. Set `SF_TRACE=1` to [trace disk writes](docs/write-inventory.md).
+game files present. Set `SF_TRACE=1` to [trace disk writes](docs/saves/write-inventory.md).
 
 Run `make` for all targets, or `make disasOV1 disasOV2` to build only the
 disassemblers without SDL2 or Unicorn. Tools go in `dist/tools/sf1/` and
@@ -198,30 +199,25 @@ and `starflt2-out/`. Neither game links the generated C as a standalone game.
 
 On Apple Silicon, run `make stage-sdl` to build both programs from the
 committed source at HEAD. The command stages a versioned ZIP and SHA-256
-checksum in `dist/releases/`. It includes the [release guide](docs/sdl-release.md),
+checksum in `dist/releases/`. It includes the [release guide](docs/sdl/sdl-release.md),
 save exporter and reference manifests. It creates no tags or remote releases.
 See the [documentation index](docs/README.md) for development and testing.
 
 ## Source comparisons and reverse engineering
 
-- [Starflight 1 source comparison](docs/starflight1-versions.md) covers file hashes, save regions and differences between the working set, TDC, eXoDOS and GOG copies.
-- [Starflight 2 source comparison](docs/starflight2-versions.md) identifies the disassembler’s reference build and compares three TDC installers with installed copies.
-- Both executables retain the Forth interpreter and working compiler words. See the [FORTHOUGHT runtime tests and original build notes](docs/forthought.md).
-- Run `make test-world` for [world and orbit checks](docs/workbook-audit.md) without the optional Excel files.
-- Run `make recover-sources` on macOS to search both [historical source archives and their SF1 mappings](docs/source-recovery.md).
+- [Starflight 1 source comparison](docs/media/starflight1-versions.md) covers file hashes, save regions and differences between the working set, TDC, eXoDOS and GOG copies.
+- [Starflight 2 source comparison](docs/media/starflight2-versions.md) identifies the disassembler’s reference build and compares three TDC installers with installed copies.
+- Both executables retain the Forth interpreter and working compiler words. See the [FORTHOUGHT runtime tests and original build notes](docs/runtime/forthought.md).
+- Run `make test-world` for [world and orbit checks](docs/research/workbook-audit.md) without the optional Excel files.
+- Run `make recover-sources` on macOS to search both [historical source archives and their SF1 mappings](docs/research/source-recovery.md).
 
-## Design proposals under review
+## Native port planning
 
-- [Implementation plan and acceptance tests](docs/implementation-plan.md)
-- [Original and remastered modes, replacement packs and extensions](docs/remaster.md)
-- [Resume paths, task callbacks and timer tests](docs/resume-paths.md)
-- [Native Apple port options and roadmap](docs/apple-port.md)
-- [Timing, DOSBox calibration and gameplay tests](docs/timing.md)
-- [Save state, portability and recovery](docs/save-state.md)
-- [Starting images and state that survives resume](docs/start-and-resume.md)
-- [Static analysis plan for disk writes](docs/disk-write-analysis.md)
-- [Disk write inventory and region maps](docs/write-inventory.md)
-- [DOS save compatibility and byte comparisons](docs/save-compatibility.md)
+The [implementation plan](docs/ports/implementation-plan.md) tracks
+the next steps for the [Apple ports](docs/ports/apple-port.md) and
+[remastered assets](docs/ports/remaster.md). See the
+[documentation index](docs/README.md) for the timing and save research
+behind those proposals.
 
 ---
 

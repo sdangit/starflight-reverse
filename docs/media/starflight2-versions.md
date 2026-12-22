@@ -58,7 +58,7 @@ directory. Large raw differences can result from moving an entry.
 | TDC installer [a2] | 494 | 4,821 | 163,788 | 33 of 109 |
 
 All sets have the same file sizes of 54,512, 256,000 and 362,496 bytes,
-respectively. We used the [directory reader's format](../src/disasOV/extract.c#L111)
+respectively. We used the [directory reader's format](../../src/disasOV/extract.c#L111)
 to compare the 109 entries with allocated payloads by directory index.
 The names agree at each index. The untagged installer changes 53 entry
 ranges and [a2] changes 74. Both builds differ in code and assets even
@@ -76,33 +76,33 @@ zero-based and inclusive, relative to the individual file.
 
 All eight supplied sets and the loose copy agree on the ship at
 STAR2B.COM offset 0x22b7c. The [starting-state audit](start-state.csv)
-follows the player links to find it. [CONFIG-OV](../starflt2-out/overlays/CONFIG-OV.c#L457)
+follows the player links to find it. [CONFIG-OV](../../starflt2-out/overlays/CONFIG-OV.c#L457)
 counts six cargo bays (mask 0x003f at SHIP +0x1f), one jump pod (+0x56)
 and zero blasto pods (+0x57). This explains the displayed total of seven.
-The [class display](../starflt2-out/overlays/CONFIG-OV.c#L771) reads the
+The [class display](../../starflt2-out/overlays/CONFIG-OV.c#L771) reads the
 low three bits at +0x14, +0x1a, +0x12, +0x1c and +0x1e. In screen order
 the engines, shields, armor, missiles and lasers are 1/1/1/0/1.
 Preserve this equipment when starting a fresh campaign.
 
 The testing credit is present in every MODGAME payload at STAR2A.COM
 offset 0x3dd55, except that the untagged installer places it at 0x3dd49.
-In the reference, [START](../starflt2-out/overlays/MODGAME.c#L3524)
-calls [WF402](../starflt2-out/overlays/MODGAME.c#L3407) before checking
+In the reference, [START](../../starflt2-out/overlays/MODGAME.c#L3524)
+calls [WF402](../../starflt2-out/overlays/MODGAME.c#L3407) before checking
 the timestamp. It prints the credit and requests a 3000 ms wait.
 The SDL replay checks that the two BIOS scroll requests leave each
 startup line on its own row.
 
 ## Verification
 
-Run `shasum -a 256 -c docs/starflight2.sha256` from the repository root.
+Run `shasum -a 256 -c docs/media/starflight2.sha256` from the repository root.
 The [manifest](starflight2.sha256) covers 95 source files, 72 unpacked
 files and three working copies. These hashes describe the supplied copies
 before play. The collection labels do not establish release chronology.
 
 On Apple Silicon, a temporary build of `disasOV2` using the GOG files
 found 7,600 words. The generated output differed in 12 DOTASKS or DOTASKS2
-lines. The [parser](../src/disasOV/parser.c#L524) formats multiple names
-using a [shared buffer](../src/disasOV/utils.c#L42). Forcing right-to-left
+lines. The [parser](../../src/disasOV/parser.c#L524) formats multiple names
+using a [shared buffer](../../src/disasOV/utils.c#L42). Forcing right-to-left
 formatting order in the temporary build reproduced the checked-in
 `starflt2-out/` tree exactly. This verifies the reference inputs for
 disassembly. It does not validate the generated calls or establish gameplay

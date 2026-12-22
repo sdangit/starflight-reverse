@@ -44,7 +44,7 @@ def images(game):
     a, b = references(game).values()
     exe = f"starflt{game}-in/STARFLT{'2' if game == 2 else ''}.COM"
     code = (ROOT / exe).read_bytes()
-    manifest = (ROOT / f"docs/starflight{game}.sha256").read_text().splitlines()
+    manifest = (ROOT / f"docs/media/starflight{game}.sha256").read_text().splitlines()
     check(f"{sha256(code).hexdigest()}  {exe}" in manifest, f"Wrong baseline: {exe}")
     units = {"base": (256, code)}
     joined = a + b

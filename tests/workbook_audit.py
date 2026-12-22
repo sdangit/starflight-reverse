@@ -91,7 +91,7 @@ def audit(g, path, summary, issues, maps):
     book = xlrd.open_workbook(file_contents=raw)
     digest=sha256(raw).hexdigest()
     print(g,digest,len(book.sheets()),'sheets',file=sys.stderr)
-    check(digest in (ROOT/'docs/workbooks.sha256').read_text().split(),
+    check(digest in (ROOT/'docs/research/workbooks.sha256').read_text().split(),
           f'Unknown workbook revision for SF{g}. Review the sheet layout first.')
     _,entries,b = images(g)
     a = next(iter(references(g).values()))

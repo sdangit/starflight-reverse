@@ -1,6 +1,6 @@
 # Native Apple port proposal
 
-See the [implementation plan](implementation-plan.md) and [original timer and resume checks](resume-paths.md).
+See the [implementation plan](implementation-plan.md) and [original timer and resume checks](../saves/resume-paths.md).
 
 **Status — under review.** The current deliverable is two SDL executables on macOS.
 This document proposes a direction for macOS, iPadOS and iOS. No architecture
@@ -10,7 +10,7 @@ or release schedule has been approved.
 
 Keep the C Forth interpreter, give it a platform-independent interface, and
 build an Apple frontend in Swift. Keep SDL available for comparisons. First
-establish [timing and behavior references](timing.md) against DOSBox. A Metal
+establish [timing and behavior references](../runtime/timing.md) against DOSBox. A Metal
 window can display a frame accurately while the game inside it runs too fast.
 
 The first deliverable should be a repeatable comparison of startup calibration,
@@ -19,28 +19,28 @@ how much of the original execution timing the interpreter needs to model.
 
 ## What works today
 
-- The [Makefile](../Makefile) groups SDL builds and tools by game under `dist/`. The two
+- The [Makefile](../../Makefile) groups SDL builds and tools by game under `dist/`. The two
   disassemblers produce C-style analysis files. The SF1 path uses
-  [Step and Call](../src/emul/call.c#L2809) to interpret the supplied game
+  [Step and Call](../../src/emul/call.c#L2868) to interpret the supplied game
   data. It does not link the generated game C.
 - Both reference builds reached their endgames on Apple Silicon. Players
   resumed exported saves in DOS and triggered both endings there. The
-  [field tests](sdl-field-tests.md) distinguish manual coverage from
+  [field tests](../sdl/sdl-field-tests.md) distinguish manual coverage from
   automated checks and document timing and display limitations.
-- [Disk writes](../src/emul/call.c#L165) update private RAM.
-  [Completed saves](save-state.md#sdl-version-1) persist in versioned slots.
-  [Global CPU state](../src/cpu/cpu.h), hardcoded paths and
+- [Disk writes](../../src/emul/call.c#L232) update private RAM.
+  [Completed saves](../saves/save-state.md#sdl-version-1) persist in versioned slots.
+  [Global CPU state](../../src/cpu/cpu.h), hardcoded paths and
   startup error paths that terminate the process prevent clean embedding in an app.
 - Both games have [one-millisecond schedulers](implementation-plan.md#first-portable-execution-step)
-  and share a [48 kHz mixer](../src/emul/guest_audio.h). Native hosts
+  and share a [48 kHz mixer](../../src/emul/guest_audio.h). Native hosts
   still need to supply input, pacing and audio buffering.
-- Starflight 2 now has an [SDL runner](../src/emul/sf2.c). It executes
+- Starflight 2 now has an [SDL runner](../../src/emul/sf2.c). It executes
   the original Forth program and R2.OVL with Unicorn, using a small DOS
   file layer and guest timer interrupts. This validates a second reference
   approach on macOS. A shared Apple core remains a separate decision.
   Its addresses, native operations, overlays, display modes and external
-  assets require separate validation. See the [first](starflight1-versions.md)
-  and [second](starflight2-versions.md) game inventories.
+  assets require separate validation. See the [first](../media/starflight1-versions.md)
+  and [second](../media/starflight2-versions.md) game inventories.
 
 ## Options
 
@@ -103,14 +103,14 @@ artwork without changing drivers, reloading the save or restarting audio.
 Use **5. EGA** for the primary reference. All five choices have separate
 SDL presentations. Black and white, RGB and composite share packed CGA
 memory. Hercules uses a 720 × 348 frame with the playfield centered.
-The [display tests](sdl-field-tests.md#alternate-display-modes) cover
+The [display tests](../sdl/sdl-field-tests.md#alternate-display-modes) cover
 screen copies, walking and save restoration.
 
-The [game's menu](../starflt1-out/overlays/GAME-OV.c#L2652) selects code,
-[color maps](../starflt1-out/starflt.c#L21883), [buffer layouts](../starflt1-out/starflt.c#L25602)
-and [display waits](../starflt1-out/starflt.c#L20622). Its EGA selection sets
+The [game's menu](../../starflt1-out/overlays/GAME-OV.c#L2652) selects code,
+[color maps](../../starflt1-out/starflt.c#L21883), [buffer layouts](../../starflt1-out/starflt.c#L25602)
+and [display waits](../../starflt1-out/starflt.c#L20622). Its EGA selection sets
 MONITOR to 3 and ?EGA to true. Composite uses 3 with ?EGA false. The
-[SDL frontend](../src/emul/graphics.c) presents one software framebuffer
+[SDL frontend](../../src/emul/graphics.c) presents one software framebuffer
 in a resizable 4:3 viewport. For Hercules, SDL samples the 640 × 200
 rectangle at (40, 74) within the original 720 × 348 frame. This gives
 a 5:12 dot aspect ratio while retaining the full buffer for replay.
@@ -143,9 +143,9 @@ whether an unfocused Mac window should pause.
 
 ### Data and saves
 
-See the [save-state proposal](save-state.md) for the SDL validation path,
+See the [save-state proposal](../saves/save-state.md) for the SDL validation path,
 DOS file pairs, optional conversion and mobile resume behavior.
-During development, [recreate test scenarios](save-state.md#recreating-a-test-scenario)
+During development, [recreate test scenarios](../saves/save-state.md#recreating-a-test-scenario)
 in DOS or SDL to investigate individual behaviors before full save exchange works.
 
 Import user-supplied game files, identify the build and keep reference bytes

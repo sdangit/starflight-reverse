@@ -34,7 +34,7 @@ Record three separate facts for each path.
 - **Persistent difference.** Which changes can survive at a specific
   boundary such as successful save, load, quit, or interrupted play?
 
-For example, [SF2 COMMSPEC-OV](../starflt2-out/overlays/COMMSPEC-OV.c#L1275)
+For example, [SF2 COMMSPEC-OV](../../starflt2-out/overlays/COMMSPEC-OV.c#L1275)
 sets byte 196097 of B to 6. The corresponding block spans
 `[195584,196608)`. A trace of that block alone cannot tell us which
 field the game intended to update. The analyzer should recover the
@@ -51,11 +51,11 @@ visible in the report.
    batch-file copies and SF2 LASTSAVE destinations separately. Document
    any excluded entry points and why they cannot run in the chosen scope.
 2. **Recover the program before C generation.** Extend the existing
-   [disassembler](../src/disasOV/disasOV.c) to export the dictionary,
+   [disassembler](../../src/disasOV/disasOV.c) to export the dictionary,
    decoded Forth and x86 instructions, control flow and stack effects
    before each overlay is replaced. Use build, overlay ID and guest
-   address together. Reuse the [parser](../src/disasOV/parser.h) and
-   [stack analysis](../src/disasOV/stack.c), retaining unresolved regions.
+   address together. Reuse the [parser](../../src/disasOV/parser.h) and
+   [stack analysis](../../src/disasOV/stack.c), retaining unresolved regions.
    Verify critical operations against the bytes. The [reversed shift in
    ARRAYSPACE](save-compatibility.md#byte-map-and-independently-computed-checksums)
    illustrates why generated C alone is insufficient.

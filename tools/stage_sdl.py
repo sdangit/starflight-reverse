@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.1.0-rc.1"
 FILES = ("dist/sdl/sf1/emulatesdl", "dist/sdl/sf2/emulatesdl",
-         "tools/export_dos.py", "docs/starflight1.sha256", "docs/starflight2.sha256")
+         "tools/export_dos.py", "docs/media/starflight1.sha256", "docs/media/starflight2.sha256")
 
 
 def main():
@@ -27,7 +27,7 @@ def main():
         work = Path(tmp)
         # Build without the checkout's generated objects or ignored inputs.
         run(["git", "archive", "--output", work/"source.tar", rev, "Makefile",
-             "src", "starflt1-out", "starflt2-out", "docs/sdl-release.md", *FILES[2:]],
+             "src", "starflt1-out", "starflt2-out", "docs/sdl/sdl-release.md", *FILES[2:]],
             cwd=ROOT, check=True)
         run(["tar", "-xf", "source.tar"], cwd=work, check=True)
         run(["make", "sdl"], cwd=work, check=True)
@@ -38,7 +38,7 @@ def main():
         with ZipFile(candidate, "x", ZIP_DEFLATED) as z:
             for path in FILES:
                 z.write(work/path, f"{name}/{path}")
-            z.write(work/"docs/sdl-release.md", f"{name}/README.md")
+            z.write(work/"docs/sdl/sdl-release.md", f"{name}/README.md")
             z.writestr(f"{name}/VERSION.txt", f"SDL {VERSION}\nCommit {rev}\n")
             for game in (1, 2):
                 z.writestr(f"{name}/starflt{game}-in/", b"")

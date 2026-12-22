@@ -38,7 +38,7 @@ that endgame session. See also the [SF2 export test](#sf2-manual-playthrough).
 Tested with DOSBox Staging 0.83.1 normal core using one SDL key-down
 and one key-up in its dummy video driver. DOSBox generated the repeats.
 On disposable media, the probe redirected the instruction after the
-[BIOS key read](../starflt1-out/starflt.c#L8224) to the unused LIST
+[BIOS key read](../../starflt1-out/starflt.c#L8224) to the unused LIST
 body, logged the key, guest clock and coordinates to redirected DOS
 output, then continued the original key translation. Positions are
 sampled **before** each action. Clock quantization and probe overhead
@@ -61,15 +61,15 @@ start at (1152,480) on that pair. Median intervals after the first repeat
 were 110 ms in DOS and 114 ms in SDL. More varied terrain, populations,
 ship configurations and different DOSBox repeat settings remain untested.
 
-[DOTASKS](../starflt1-out/starflt.c#L25529) clears SKEY and LKEY on an
-empty poll. [SET-DESTINATION](../starflt1-out/overlays/HYPER-OV.c#L3985)
+[DOTASKS](../../starflt1-out/starflt.c#L25529) clears SKEY and LKEY on an
+empty poll. [SET-DESTINATION](../../starflt1-out/overlays/HYPER-OV.c#L3985)
 then starts at one again. The old repeat period was 80 ms from consumption.
 Even a 33 ms repeat alone left empty polls between fast SDL redraws.
 With DOS-like repeat timing and the missing drawing work accounted for,
 DOS and SDL reached KEYINC 12 in both systems.
 The original Forth controls acceleration, collision and fuel use.
 
-The [scheduler](../src/emul/sf1_step.c) charges an estimated 7 ms for
+The [scheduler](../../src/emul/sf1_step.c) charges an estimated 7 ms for
 the outstanding system view work, 13 ms for interstellar and 30 ms for
 terrain vehicle redraws. These are empirical costs for specific call
 sites, not explicit delays found in the game. Input, audio, clock ticks
@@ -78,7 +78,7 @@ whose state checkpoints depend on the previous timing.
 
 ### Planetary descent and ascent
 
-[The timing test](../tests/sf1_planet.py) flies from the 192,152 Navigator
+[The timing test](../../tests/sf1_planet.py) flies from the 192,152 Navigator
 save to planet 1. Two separate temporary saves have Land and Launch
 selected respectively. Both engines start each run with the same pair.
 The DOS probe wraps three calls in a disposable ORBIT-OV with TIME 2@
@@ -98,7 +98,7 @@ The test excludes input, the countdown and subsequent bridge updates.
 | Receding globe | 1915 | 219 | 1915 |
 | **Total ascent** | **7125** | **2224** | **7129** |
 
-[DESCEND and ASCEND](../starflt1-out/overlays/ORBIT-OV.c#L3592)
+[DESCEND and ASCEND](../../starflt1-out/overlays/ORBIT-OV.c#L3592)
 perform very different drawing work per Forth word. The interpreter
 uses measured work budgets per phase, restoring normal speed at
 SAVE-OVERLAY. Input, guest time, presentation and sound keep advancing.
@@ -111,7 +111,7 @@ to replay recordings dependent on the earlier timing.
 
 In a manual SF1 run before milestone 11, the player let time advance
 in system 192,152 and saw the loss sequence on stardate 03-02-4620.
-[HYPERMSG-OV](../starflt1-out/overlays/HYPERMSG-OV.c#L1001) prints
+[HYPERMSG-OV](../../starflt1-out/overlays/HYPERMSG-OV.c#L1001) prints
 the date and ship name, waits for keyboard input after GAME OVER and
 calls BYE. This verifies the reported exit path, without independently
 measuring the time until the flare.
@@ -135,7 +135,7 @@ Right crossed the node again and returned to (1024,1148). A later
 move to (1024,1147) triggered a second jump to (988,1012) without
 a second key read. The test checks each jump before subsequent movement.
 The
-[original jump routine](../starflt1-out/overlays/HYPER-OV.c#L3363)
+[original jump routine](../../starflt1-out/overlays/HYPER-OV.c#L3363)
 randomizes direction and offsets the ship beyond the collision radius.
 The tests allow different exit directions. NAV-TIME gates the displayed
 coordinates, so coordinates are checked in guest memory.
@@ -179,7 +179,7 @@ and SKEY 0x5f05. The clock is quantized, so compare whole legs.
 | Down between systems, 26 reads | 1,494 ms | 2,110 ms | 1,433 ms |
 | Down across next system, 73 reads | 4,588 ms | still inside at release | 4,381 ms |
 
-SF2's [acceleration logic](../starflt2-out/overlays/HYPER-OV.c#L3113)
+SF2's [acceleration logic](../../starflt2-out/overlays/HYPER-OV.c#L3113)
 uses a counter and ship-dependent delay. Both games now use the same
 500 ms initial delay and independent 33 ms keyboard clock. SF2 keeps
 its own CPU timing and movement logic. No SF1 redraw charges were added.
@@ -196,9 +196,9 @@ callbacks. DOS advances the menu from 1 to 2 or moves X from 1153 to
 1153. Y remains 480. The last two saves use the original archive path
 and the test checks both complete LASTSAVE copies.
 
-The in-game hour period was 10000 ms. [The guest](../starflt2-out/starflt.c#L26005)
+The in-game hour period was 10000 ms. [The guest](../../starflt2-out/starflt.c#L26005)
 requires the absolute time difference to exceed the period.
-[DO-STORM](../starflt2-out/overlays/TVCON-OV.c#L485) decrements STORM
+[DO-STORM](../../starflt2-out/overlays/TVCON-OV.c#L485) decrements STORM
 in atmosphere. The movement test saw the remaining storm count progress
 from 4 to 3 to 2 across the handoff and the following hour. The hour
 write and the weather update straddled a 250 ms sample. Compare settled
@@ -217,7 +217,7 @@ measure host frame delivery. Instrumentation adds some DOS work.
 
 ### Surface turns
 
-The idle tests sample [1SIMULATE](../starflt2-out/overlays/BEHAV-OV.c#L2257)
+The idle tests sample [1SIMULATE](../../starflt2-out/overlays/BEHAV-OV.c#L2257)
 just before @INST-C. The temporary DOS probe borrows DO.WEAPONS space,
 so these runs cannot exercise weapons. SDL logs dispatches only during
 the instrumented replay. Compare class, X, Y, index and local count in
@@ -239,15 +239,15 @@ does not establish long-term synchronization or combat behavior.
 
 ## Bridge controls and game sound
 
-[SF2 CLICK](../starflt2-out/starflt.c#L23395) sets a 100 ms duration.
-[BEEP](../starflt2-out/starflt.c#L8532) waits in the guest while the
-sound flag is set. [SHIPBUTTONS](../starflt2-out/overlays/SHIPBUTTONS.c#L303)
+[SF2 CLICK](../../starflt2-out/starflt.c#L23395) sets a 100 ms duration.
+[BEEP](../../starflt2-out/starflt.c#L8532) waits in the guest while the
+sound flag is set. [SHIPBUTTONS](../../starflt2-out/overlays/SHIPBUTTONS.c#L303)
 calls CLICK around the selected action and redraws the old controls on
-return. [Ctrl+S](../starflt2-out/starflt.c#L24461) toggles that flag.
-The [SF1 handler](../starflt1-out/starflt.c#L24382) uses the same ASCII
+return. [Ctrl+S](../../starflt2-out/starflt.c#L24461) toggles that flag.
+The [SF1 handler](../../starflt1-out/starflt.c#L24382) uses the same ASCII
 code, 0x13. SDL now passes this chord through for both games.
 
-[The SF2 regression](../tests/sf2_panels.py) starts at Captain on the
+[The SF2 regression](../../tests/sf2_panels.py) starts at Captain on the
 landed bridge, opens Captain, Science and Navigator in turn, returns
 from each and finishes with Up, Down and Escape. The 26 inputs are
 scheduled 100 ms apart. The DOSBox Staging 3,000-cycle baseline used
@@ -274,14 +274,14 @@ Space from Captain opens landing-site controls. That transition took
 
 In SF1 EGA the Navigator → Bridge transition took 1,440 ms in DOS and
 1,428 ms in SDL. With Ctrl+S it took 1,023 ms in DOS and 1,029 ms in SDL.
-[Button labels](../starflt1-out/starflt.c#L24710) use
-12 characters per row. [The font](../starflt1-out/starflt.c#L21569) waits
+[Button labels](../../starflt1-out/starflt.c#L24710) use
+12 characters per row. [The font](../../starflt1-out/starflt.c#L21569) waits
 for retrace per character even with sound off. Rapid keys can be dropped
 by SF1's keyboard handler during that redraw.
 
 ## SF2 planetary and display comparisons
 
-[The planetary test](../tests/sf2_planet.py) uses the landed bridge
+[The planetary test](../../tests/sf2_planet.py) uses the landed bridge
 fixture, launches and saves in orbit, then lands at the same site.
 Each DOS run wraps three balanced ORBIT-OV calls with TIME 2@. The SDL
 replay reads the original Forth dispatch addresses with SF_PLANET_TRACE=1.
@@ -306,7 +306,7 @@ repeat were 384–385 ms and 370.5 ms respectively. Two DOS runs reached
 stopped at 18 and finished at (1153,498). The reference still drops
 missed repeat pulses to avoid runaway movement.
 
-[The VGA test](../tests/sf2_vga.py) compares fingerprints of the 64,000
+[The VGA test](../../tests/sf2_vga.py) compares fingerprints of the 64,000
 mode 13h pixel indices immediately before keys are consumed. DOSBox
 writes A000:0000 to redirected output on a temporary copy. The fresh
 starport, reload after two steps, and four Right then four Left in
@@ -319,14 +319,14 @@ intermediate animation frames are outside this comparison.
 
 Run `make test-video-modes` with both reference trios, the installed SF2
 EGA assets and the usual SDL build dependencies. It uses temporary slots.
-[Pixel tests](../tests/graphics.c) check bit positions, palette lookup,
+[Pixel tests](../../tests/graphics.c) check bit positions, palette lookup,
 plane combinations, row interleaving and Hercules centering.
-[Guest tests](../tests/video_modes.py) compare FNV-1a fingerprints of
+[Guest tests](../../tests/video_modes.py) compare FNV-1a fingerprints of
 video RAM and check the five SF1 presentations are distinct.
 
 The reference samples came from disposable DOSBox Staging installations
 at 3,000 cycles with the normal CPU core. For Hercules the machine was
-set to hercules. As in [the VGA comparison](../tests/sf2_vga.py), the
+set to hercules. As in [the VGA comparison](../../tests/sf2_vga.py), the
 copy of KEY jumped from 25e1 to a LIST stub at 2928 after INT 16h. The
 stub wrote display memory to redirected stdout, restored the registers,
 ran the displaced instructions and returned to 25e5. The samples cover

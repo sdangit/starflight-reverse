@@ -22,7 +22,7 @@ def export(game, directory, slot, generation, output):
     gen, parent, profile, baseline, a, b, ha, hb, seal = row
     suffix = "" if game == 1 else "2"
     names = [f"STARFLT{suffix}.COM", f"STAR{suffix}A.COM", f"STAR{suffix}B.COM"]
-    manifest = ROOT / f"docs/starflight{game}.sha256"
+    manifest = ROOT / f"docs/media/starflight{game}.sha256"
     hashes = {path: digest for digest, path in
               (line.split(maxsplit=1) for line in manifest.read_text().splitlines() if line.strip())}
     expected = ":".join(hashes[f"starflt{game}-in/{name}"] for name in names)

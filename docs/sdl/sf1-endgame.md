@@ -45,7 +45,7 @@ is a manual baseline. The checks below isolate decisions and the award.
 `make test-resume` exercises the original threaded DOS fragments against
 the C interpreter. Cases include both responses, timeout, an earlier
 failure, the exact nexus and distances nine and ten on either side.
-`make test-saves` uses [a test-only dispatcher](../tests/endgame.c) to
+`make test-saves` uses [a test-only dispatcher](../../tests/endgame.c) to
 run the original bank and flag instructions at the starport with a
 synthetic stardate of 42. It saves with the message pending and restores
 twice through the ordinary SDL executable. It checks both balances at

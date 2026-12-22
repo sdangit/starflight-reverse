@@ -22,8 +22,8 @@ Use the listed uppercase names.
 | SF2 EGA or CGA, same folder | CPICS.EGA, ENDBOT.EGA, ENDTOP.EGA, SPLSHBOT.EGA, SPLSHTOP.EGA, STARS.EGA, TRPICS.EGA |
 
 Use the reference trio for each game. Compare the files against the first
-three lines of the corresponding manifest in `docs/`. For example, run
-`head -3 docs/starflight1.sha256 | shasum -a 256 -c -` for SF1.
+three lines of the corresponding manifest in `docs/media/`. For example, run
+`head -3 docs/media/starflight1.sha256 | shasum -a 256 -c -` for SF1.
 The game opens its originals read-only.
 
 ## Play

@@ -2,7 +2,7 @@
 
 Both reference builds save an execution continuation. A menu load can
 return inside a key poll. Starting a new encounter or repeating task setup
-would change the result. The [implementation plan](implementation-plan.md)
+would change the result. The [implementation plan](../ports/implementation-plan.md)
 uses this distinction to choose tests.
 
 ## Evidence and reproduction
@@ -20,8 +20,8 @@ make test-resume
 python3 -B tests/resume_paths.py --captures build/save-audit
 ```
 
-The [checker](../tests/resume_paths.py) uses the pre-C index and verifies
-operands in the hashed binaries. The [guest harness](../tests/guest_word.c)
+The [checker](../../tests/resume_paths.py) uses the pre-C index and verifies
+operands in the hashed binaries. The [guest harness](../../tests/guest_word.c)
 executes the original x86 words in isolation, stopping at LODSW before
 the next threaded instruction. Synthetic patterned stacks test all 1,000
 parameter bytes and 220 return bytes, including inactive storage, plus
@@ -49,7 +49,7 @@ return before CASE's EXIT. The load flag lets the guest skip the save
 and quit actions on the way out. Both stacks lead through MODULE's
 overlay restoration to 'KEY, XYSCAN and the middle of PORTMENU-OV
 WALKIES (f4ea or f522). The normal entry that initializes the starport
-deadline is earlier. See [which fields survive](start-and-resume.md).
+deadline is earlier. See [which fields survive](../media/start-and-resume.md).
 
 ## First key and simulation
 
@@ -66,8 +66,8 @@ its own loop. Dynamic calls and nested menus can add paths.
    a423 continues the key checks. LKEY is separate and can contain
    the menu selection. 'KEY saves the prior KEYTIME to LKEYTIM and
    samples TIME into KEYTIME.
-2. In [SF1 DOTASKS](../starflt1-out/starflt.c#L25518) and
-   [SF2 DOTASKS](../starflt2-out/starflt.c#L26146), the key path calls
+2. In [SF1 DOTASKS](../../starflt1-out/starflt.c#L25518) and
+   [SF2 DOTASKS](../../starflt2-out/starflt.c#L26146), the key path calls
    the installed handler and samples KEYTIME again. The idle path
    clears SKEY and LKEY without refreshing KEYTIME. WAR's handlers
    test LKEY against Return (13). Zero on the stack alone cannot
@@ -107,7 +107,7 @@ exercise the arithmetic independently of BIOS interrupt delivery.
 | 8000 | 55 | 0000:0010 | 23 |
 | fc00 | 55 | ffff:fff1 | 54 |
 
-The [SF1 clock](../src/emul/guest_time.h) now uses these cells and
+The [SF1 clock](../../src/emul/guest_time.h) now uses these cells and
 passes differential tests against both programs, including three extra
 rounding cases and two interrupt paths per game. See the [first timing
-measurements](timing.md) for calibration and remaining limitations.
+measurements](../runtime/timing.md) for calibration and remaining limitations.

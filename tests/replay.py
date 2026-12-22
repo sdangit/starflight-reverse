@@ -17,7 +17,7 @@ ASSETS = "R2.OVL ANIM.RAW CPICS.VGA ENDPIC.VGA PORT.RAW SPLSH.VGA STARS.VGA STRP
 def identity(game):
     """Match the actual SDL search order, allowing copies of the same assets."""
     directory = Path(f"starflt{game}-in")
-    manifest = (ROOT / f"docs/starflight{game}.sha256").read_text().splitlines()
+    manifest = (ROOT / f"docs/media/starflight{game}.sha256").read_text().splitlines()
     known = {Path(path): digest for digest, path in (line.split("  ", 1) for line in manifest)}
     names = ["STARFLT.COM", "STARA.COM", "STARB.COM"] if game == 1 else [
         "STARFLT2.COM", "STAR2A.COM", "STAR2B.COM", *ASSETS.split()]

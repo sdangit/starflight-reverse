@@ -507,7 +507,7 @@ def main():
     if args.write_map:
         args.write_map.write_text(buf.getvalue())
     else:
-        check(buf.getvalue()==(ROOT/"docs/task-callbacks.csv").read_text(),"Task map changed")
+        check(buf.getvalue()==(ROOT/"docs/saves/task-callbacks.csv").read_text(),"Task map changed")
     print("22 direct task sites and both simulation paths checked")
 
 

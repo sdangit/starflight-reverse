@@ -25,7 +25,7 @@ and host state even when a portable game save cannot.
 ### Divide faults
 
 [SpindleyQ's observation](https://gamemaking.social/@SpindleyQ/115058222402287801)
-agrees with our [SF1 tests](sf1-opcodes.md) and [SF2 regression](replay.md).
+agrees with our [SF1 tests](../runtime/sf1-opcodes.md) and [SF2 regression](../sdl/replay.md).
 SET0/ deliberately provokes a fault at 01ce. The handler at 01d1 inspects
 the saved IP. With an 8086 next-IP frame it chooses 01c7, where the game
 clears AX and DX and returns. With a faulting-IP frame the alternate path
@@ -41,7 +41,7 @@ already describes the AT workaround on July 15, 1985. Its eight instruction
 bytes survive in both releases. The date of the final startup probe remains
 unknown. [Lee's released material](https://www.oocities.org/timessquare/maze/4979/lee.html)
 starts with an existing THOUGHTT kernel. In the repository's
-[sonic archive](../webarchive/www.sonic.net.zip), SRC4.BLK block 277
+[sonic archive](../../webarchive/www.sonic.net.zip), SRC4.BLK block 277
 contains a DIV-0 word called by the floating-point F/ routine. That
 software check prints a message and invokes QUIT. It is a different path
 from the CPU's integer divide exception. Absence from DISYS cannot date
@@ -57,7 +57,7 @@ guest quotient-overflow handling. Use original x86 results as the oracle.
 * [Dictionary gaps](https://gamemaking.social/@SpindleyQ/115080122892443294)
   and [unnamed routines](https://gamemaking.social/@SpindleyQ/115112382673451479)
   corroborate the risk of using extracted names as dispatch requirements.
-  See our [live lookup tests](forthought.md). A word count depends on
+  See our [live lookup tests](../runtime/forthought.md). A word count depends on
   whether unnamed entries, overlay words and aliases are included.
 * [Double-cell ordering](https://gamemaking.social/@SpindleyQ/115114703024755337)
   needs precise terminology. Each 16-bit cell is little-endian. In SF1,
@@ -72,7 +72,7 @@ guest quotient-overflow handling. Use original x86 results as the oracle.
 The [original post](https://pmig96.wordpress.com/2019/11/21/starflight/)
 leads to the [technical index](https://pmig96.wordpress.com/starflight_home/).
 The [kernel article](https://pmig96.wordpress.com/starflight_kernel/)
-is checked separately in [our runtime investigation](forthought.md).
+is checked separately in [our runtime investigation](../runtime/forthought.md).
 
 * [Filesystem](https://pmig96.wordpress.com/starflight_filesystem/) and
   [directory](https://pmig96.wordpress.com/starflight_directory/).
@@ -92,21 +92,21 @@ is checked separately in [our runtime investigation](forthought.md).
   [tree](https://pmig96.wordpress.com/starflight_instance/) and
   [string list](https://pmig96.wordpress.com/starflight_strings/).
   The reported root at INSTANCE+6 is STARB offset 1006 hex on this layout.
-  [The tree walker](../tests/start_state.py) reaches 3,489 records including
+  [The tree walker](../../tests/start_state.py) reaches 3,489 records including
   862 STRING records. An independent circular list has **969 more STRING
   records**, with no overlap. All 969 types and texts agree with the
   published list after rotating the starting point by one record.
 
 ### Reproducing the string comparison
 
-Use SF1 STARB and [the generated string table](../starflt1-out/data/strings.h).
+Use SF1 STARB and [the generated string table](../../starflt1-out/data/strings.h).
 Start at 01c29b, follow the little-endian three-byte next pointer and check
 that each successor's previous pointer at +3 points back. Stop on returning
 to the start. All entries have class 0x30 at +9. Compare the type at +10
 (decimal offset) and extracted text. The published list starts at 00d42a
 and puts 01c29b last. Compare addresses against the tree separately.
 
-In the [code index](../tests/write_paths.py), select direct calls to 2LIT
+In the [code index](../../tests/write_paths.py), select direct calls to 2LIT
 (1618). Combine cells at site+2 and site+4 as low and high. **136 sites**
 produce a value equal to one of **105 distinct** list addresses. For
 example, HP-OV at e754 loads 01dd55, the SURFACE record. Matches are

@@ -8,7 +8,7 @@ loaded COM segment. Subtract 0100 for file offsets.
 ## What survives
 
 Both games contain executable compiler routines. In `make test-resume`,
-[the runtime test](../tests/forth_runtime.py) sets STATE and DP in private
+[the runtime test](../../tests/forth_runtime.py) sets STATE and DP in private
 memory and supplies a colon code field above the resident image. It runs
 the original LITERAL and COMPILE through NEXT. They emit the three cells
 `175d 002a 1690` (LIT, decimal 42, EXIT) and advance DP by six. The test
@@ -26,7 +26,7 @@ reports an interactive prompt after changing BOOT-HOOK and QUIT. We
 confirmed both shipped QUIT definitions start with BYE followed by BLK
 and !. The archived GAME-OV source even has a commented final-build
 instruction to replace zero with BYE. The upstream
-[developer prompt](../src/patch/patch.c) substitutes three no-ops,
+[developer prompt](../../src/patch/patch.c) substitutes three no-ops,
 decodes names and uses extra aliases. It therefore also skips clearing
 BLK on that path. The normal SDL startup leaves these cells intact.
 
@@ -55,7 +55,7 @@ do not establish common calling conventions everywhere else.
 
 The basic two-level lookup in Step matches the shipped NEXT. The
 following discrepancies reproduced against SF1 x86 before the fixes
-and are covered by [regression tests](../tests/resume_paths.py).
+and are covered by [regression tests](../../tests/resume_paths.py).
 
 | Word | Failure | Guest behavior now used |
 | --- | --- | --- |
@@ -75,19 +75,19 @@ any of these mismatches was responsible for a particular gameplay crash.
 describes the design files and DISYS source. His 1987
 [Forth Dimensions interview](https://www.forth.org/fd/FD-V09N2.pdf#page=29)
 also discusses how the team divided development and used overlays.
-See the [source recovery audit](source-recovery.md) for searchable scans,
+See the [source recovery audit](../research/source-recovery.md) for searchable scans,
 checked aliases, the AT handler and differences between releases and listings.
 
 The repo contains two useful archives.
 
-* [SFFiles.zip](../webarchive/SFFiles.zip) contains `disys.txt`, design
+* [SFFiles.zip](../../webarchive/SFFiles.zip) contains `disys.txt`, design
   notes, record layouts and game flow. The kernel load block assumes an
   existing THOUGHTT.COM. Lines 67–70 describe 2^N and BIT, 1165–1167
   describe +BIT, 1731–1734 describe CDEPTH, and 3622 onward describe
   WLD>SCR. They agree with the operations at 4910, 4927, 4af3, 75d7 and
   9970. CDEPTH divides by a byte and pushes all of AX, so a nonzero
   remainder survives in AH even though the comment describes a count.
-* [www.sonic.net.zip](../webarchive/www.sonic.net.zip) contains
+* [www.sonic.net.zip](../../webarchive/www.sonic.net.zip) contains
   `www.sonic.net/~sage/sf/src/`. Read `readme.txt` first. Lee warns that
   recovered development disks can differ from the release. Under
   `Disk-DEHEAD.BLK/`, BLDT.BAT names BLD0 and SMALL4TH. BLDBLD.BAT
@@ -131,5 +131,5 @@ THOUGHTT.COM, THOUGHTT.BLK, SMALL4TH and build 186 are specific leads.
 The archived code establishes that Binary Systems extended a Forth base.
 It does not establish which individual primitives originated at Fantasia.
 
-See also the [independent VM and disk research](starflight-external-research.md)
+See also the [independent VM and disk research](../research/starflight-external-research.md)
 for the divide exception, double-cell order and references outside IROOT.

@@ -1,6 +1,6 @@
 # Save state across SDL and Apple apps
 
-See the [implementation plan](implementation-plan.md) and [original timer and resume checks](resume-paths.md).
+See the [implementation plan](../ports/implementation-plan.md) and [original timer and resume checks](resume-paths.md).
 
 **SDL uses the game's own completed save as the long-lived record.**
 An engine snapshot for instant resume remains a separate proposal.
@@ -16,8 +16,8 @@ establish a starting point for comparison. Both starports have passed a
 
 ## SDL version 1
 
-See [commands and storage paths](../README.md#save-slots-and-history).
-The [store](../src/emul/saves.c) uses one SQLite file per game, with
+See [commands and storage paths](../../README.md#save-slots-and-history).
+The [store](../../src/emul/saves.c) uses one SQLite file per game, with
 99 numbered slots per file. This is the local equivalent of the proposed
 directory layout below. Each generation stores the two complete blobs
 in one row. Payload A is 256,000 bytes and B is 362,496 bytes.
@@ -68,9 +68,9 @@ database open or damaged SQLite file may require a separate backup.
 
 ## SF2 DOS resume and unsaved exit
 
-SF2 [checks the save flag](../starflt2-out/overlays/MODGAME.c#L1822)
-and [clears it after loading](../starflt2-out/overlays/MODGAME.c#L2812).
-Option 7 [exits directly](../starflt2-out/overlays/MODGAME.c#L3331).
+SF2 [checks the save flag](../../starflt2-out/overlays/MODGAME.c#L1822)
+and [clears it after loading](../../starflt2-out/overlays/MODGAME.c#L2812).
+Option 7 [exits directly](../../starflt2-out/overlays/MODGAME.c#L3331).
 Running `STARFLT2 VGA` again on that working pair can produce “GAME IN
 PROGRESS WAS NOT SAVED.” The [LASTSAVE archive](save-compatibility.md#starflight-2-has-a-different-completion-protocol)
 survives separately. Options 1 and 2 create it during a successful hard
@@ -94,24 +94,24 @@ the launcher's graphical menu.
 
 ## Why a working copy matters
 
-See the [DOS edition comparison](starflight1-versions.md#unsaved-exits-across-dos-copies)
+See the [DOS edition comparison](../media/starflight1-versions.md#unsaved-exits-across-dos-copies)
 for the TDC variants, GOG and eXoDOS backup options.
 
 The original media combine code, assets and state. Starflight 1's supplied
 `HDNOTESB.TXT` in the GOG PLAY directory explains that the current disk
-files alone can be incomplete during play. The game's [save routine](../starflt1-out/overlays/GAME-OV.c#L2541)
+files alone can be incomplete during play. The game's [save routine](../../starflt1-out/overlays/GAME-OV.c#L2541)
 sets markers, serializes state, flushes buffers and unmounts volumes.
-[Loading](../starflt1-out/overlays/GAME-OV.c#L2516) checks the save flag,
-reads data and calls [WED92](../starflt1-out/overlays/GAME-OV.c#L2415),
+[Loading](../../starflt1-out/overlays/GAME-OV.c#L2516) checks the save flag,
+reads data and calls [WED92](../../starflt1-out/overlays/GAME-OV.c#L2415),
 which clears save markers. **Loading a slot can itself change its bytes.**
 
-The [original source map](sf1-source-map.csv) identifies WED92 as
+The [original source map](../research/sf1-source-map.csv) identifies WED92 as
 `CLRSAVE`. In the reference build this clears the two-byte field at
 0x0ff8 in each file and flushes the buffers. The timestamp at 0x0ff4
 remains nonzero. Next startup therefore tries LOAD.GAME, where
-[WE7B6](../starflt1-out/overlays/GAME-OV.c#L1520) prints “GAME IN
+[WE7B6](../../starflt1-out/overlays/GAME-OV.c#L1520) prints “GAME IN
 PROGRESS BUT NOT SAVED” and exits before DATALOAD checks the checksum.
-The separate integrity error is [WE78C](../starflt1-out/overlays/GAME-OV.c#L1506).
+The separate integrity error is [WE78C](../../starflt1-out/overlays/GAME-OV.c#L1506).
 
 `python3 -B tests/sf1_unsaved.py` checks both SDL and DOS-created starport
 saves with unmodified DOSBox media copies. Each run resumes, selects 9,
@@ -123,14 +123,14 @@ depend on the game state. Restoring only the flags risks mixing old saved
 data with newer live changes. Restore the entire pair from the last good
 export after backing up any installation you want to keep.
 
-The SF1 SDL interpreter [writes into RAM](../src/emul/call.c#L165). The store captures
-the pair only at the completed in-game save. The [SF1 replays](replay.md#sf1-options-and-docking)
+The SF1 SDL interpreter [writes into RAM](../../src/emul/call.c#L232). The store captures
+the pair only at the completed in-game save. The [SF1 replays](../sdl/replay.md#sf1-options-and-docking)
 cover opening Game Options with Escape, selecting 2 to resume in the
 starport and docked cockpit, and selecting 1 at the starport to save
 in RAM. The original save acknowledgement exits the guest. A successful
 message alone cannot establish that the saved bytes will reload.
 
-The [SF1 stack handlers](../src/emul/sf1_stack.h) implement PRMSAV,
+The [SF1 stack handlers](../../src/emul/sf1_stack.h) implement PRMSAV,
 PRMLOD, RETSAV and RETJMP. The isolated harness compares all four
 registers and the entire 64 KiB test segment against the corresponding
 original words. Cold restart and DOS exchange have passed at the starport.
@@ -203,13 +203,13 @@ The manifest records format version, game, baseline fingerprint, slot and
 generation IDs, parent generation, save kind, payload names, lengths and
 SHA-256 hashes. Display name, date, thumbnail and producer version are
 metadata. Record the timing profile for diagnosis. Use the original build's
-identity independently of its modified save hashes. Compare the [Starflight 1](starflight1-versions.md)
-and [Starflight 2](starflight2-versions.md) inventories before selecting a
+identity independently of its modified save hashes. Compare the [Starflight 1](../media/starflight1-versions.md)
+and [Starflight 2](../media/starflight2-versions.md) inventories before selecting a
 profile. Equal sizes alone do not imply a match.
 
 - **Starflight 1** — preserve the completed STARA.COM and STARB.COM together.
   Test with the matching STARFLT.COM in a disposable DOS installation.
-- **Starflight 2** — support the game's [LASTSAVE operation](../starflt2-out/overlays/MODGAME.c#L3215).
+- **Starflight 2** — support the game's [LASTSAVE operation](../../starflt2-out/overlays/MODGAME.c#L3215).
   The supplied TDC `SF2.BAT` copies LASTSAVE.SVA/SVB to STAR2A.COM and
   STAR2B.COM, and uses GAME.1SV/GAME.B1 through GAME.9SV/GAME.B9 for
   slots. GMODE.BAT captures ORIGINAL.A/B for restart. Preserve LASTSAVE
@@ -272,7 +272,7 @@ For the alien test, recreate the encounter **before hailing**. Initiate
 contact in each engine and withhold input at the same prompt. Compare
 which response or termination occurs and when. Measure from timer arming
 where observable and separately from the visible prompt. If only the prompt
-is observable, report that interval. The [communication logic](timing.md#communication)
+is observable, report that interval. The [communication logic](../runtime/timing.md#communication)
 also depends on conversation state and repeat conditions.
 
 This can test a fresh timeout. It cannot establish whether saving with
@@ -306,7 +306,7 @@ stacks, overlays, disk transfer state, both live images, device state, RNG,
 pending input, virtual clock, scheduler deadlines, music position and display
 pages. Capture between VM operations with consistent audio and disk state.
 Exclude host pointers, file handles, Metal textures and audio device objects.
-See the [timing proposal](timing.md) for clock rebasing.
+See the [timing proposal](../runtime/timing.md) for clock rebasing.
 
 A snapshot references the originating build and slot generation. Never let
 an older snapshot silently overwrite a later save. Offer it as a separate

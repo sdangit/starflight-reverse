@@ -161,25 +161,25 @@ audit-opcodes: disasOV1
 	python3 -B tests/opcodes.py build/audit/sf1-call.i > build/audit/sf1-opcodes.csv
 
 test-opcodes: audit-opcodes
-	diff -u docs/sf1-opcodes.csv build/audit/sf1-opcodes.csv
-	diff -u docs/sf1-gaps.csv build/audit/sf1-gaps.csv
+	diff -u docs/runtime/sf1-opcodes.csv build/audit/sf1-opcodes.csv
+	diff -u docs/runtime/sf1-gaps.csv build/audit/sf1-gaps.csv
 
 test-static: disasOV1 disasOV2 test-opcodes test-world
 	@mkdir -p build/audit
 	@set -e; for game in 1 2; do \
 		python3 -B tests/write_inventory.py $$game > build/audit/regions$$game.csv; \
-		diff -u docs/starflight$$game-regions.csv build/audit/regions$$game.csv; \
+		diff -u docs/saves/starflight$$game-regions.csv build/audit/regions$$game.csv; \
 		python3 -B tests/write_paths.py $$game > build/audit/paths$$game.csv; \
-		diff -u docs/starflight$$game-write-paths.csv build/audit/paths$$game.csv; \
+		diff -u docs/saves/starflight$$game-write-paths.csv build/audit/paths$$game.csv; \
 	done
 	python3 -B tests/state_lifetime.py > build/audit/lifetime.csv
-	diff -u docs/state-lifetime.csv build/audit/lifetime.csv
+	diff -u docs/saves/state-lifetime.csv build/audit/lifetime.csv
 	python3 -B tests/resume_paths.py --static-only
 
 test-sources:
 	@mkdir -p build/audit
 	python3 -B tests/start_state.py > build/audit/start.csv
-	diff -u docs/start-state.csv build/audit/start.csv
+	diff -u docs/media/start-state.csv build/audit/start.csv
 
 .PHONY: test-replay test-replay-sf1 test-replay-sf2
 test-replay: test-replay-sf1 test-replay-sf2
@@ -195,7 +195,7 @@ test-replay-sf1: $(SF1_SDL) disasOV1
 	python3 -B tests/replay.py 1 --orbit
 	python3 -B tests/replay.py 1 --edge
 	python3 -B tests/overlay_writes.py > build/replay/sf1-overlay-writes.csv
-	diff -u docs/sf1-overlay-writes.csv build/replay/sf1-overlay-writes.csv
+	diff -u docs/runtime/sf1-overlay-writes.csv build/replay/sf1-overlay-writes.csv
 test-replay-sf2: $(SF2_SDL)
 	python3 -B tests/replay.py 2
 	python3 -B tests/replay.py 2 --hold
@@ -245,7 +245,7 @@ WORKBOOK_DIR ?= $(HOME)/Downloads/starflight
 test-workbooks: test-world
 	@mkdir -p build/workbooks
 	PYTHONPATH=build/xls-deps python3 -B tests/workbook_audit.py "$(WORKBOOK_DIR)" > build/workbooks/summary.csv
-	diff -u docs/workbook-summary.csv build/workbooks/summary.csv
+	diff -u docs/research/workbook-summary.csv build/workbooks/summary.csv
 
 .PHONY: test-saves test-save-faults
 test-saves: sdl build/test-endgame

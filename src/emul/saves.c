@@ -35,7 +35,7 @@ static void hash(const void *data, unsigned length, char out[65])
 
 static int identify(const Byte *program, const Byte *a, const Byte *b, int replay)
 {
-    // Program, A, B. Keep in sync with docs/starflight{1,2}.sha256.
+    // Program, A, B. Keep in sync with docs/media/starflight{1,2}.sha256.
     static const char *known[] = {
         "ed9e0627de20b551e10422100008e7a19b2b83e6bfcb74b559e3c2f8be56c0c2:"
         "26eb04b35230d7b27fb5d5ca9d72f4d5315028a5265bac1ae2dfd34fa0070017:"
@@ -255,7 +255,7 @@ int SaveMount(const SaveOptions *o, const Byte *program, Byte *a, Byte *b)
         return 1;
     }
     if (!identify(program,a,b,o->script != NULL)) {
-        fprintf(stderr,"SF%d reference trio differs from docs/starflight%d.sha256. "
+        fprintf(stderr,"SF%d reference trio differs from docs/media/starflight%d.sha256. "
                        "Persistent slots require the verified originals.\n",game,game);
         return 0;
     }

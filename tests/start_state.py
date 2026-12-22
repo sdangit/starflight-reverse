@@ -124,7 +124,7 @@ def sources(game):
     names = ("STARFLT.COM","STARA.COM","STARB.COM") if game == 1 else (
         "STARFLT2.COM","STAR2A.COM","STAR2B.COM")
     sets = {}
-    for line in (ROOT / f"docs/starflight{game}.sha256").read_text().splitlines():
+    for line in (ROOT / f"docs/media/starflight{game}.sha256").read_text().splitlines():
         digest, path = line.split(maxsplit=1)
         path = Path(path)
         name = path.name.upper()
